@@ -8,7 +8,7 @@
 - [x] Docker Compose（PostgreSQL + healthcheck）
 - [x] PG schema + `scripts/migrate.mjs` 幂等迁移
 - [x] `packages/shared` 共享类型、`apps/*` 占位骨架
-- [ ] 验证：`docker compose up -d` + `pnpm db:migrate` + `pnpm typecheck`
+- [x] 验证：`docker compose up -d` + `pnpm db:migrate` + `pnpm typecheck`（C5b 通过）
 
 ## P1 · Agent 主链路（C6）
 - [ ] `projects` / `sessions` / `messages` REST API

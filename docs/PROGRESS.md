@@ -27,6 +27,12 @@
 
 ## 2. Checkpoint 日志（append-only）
 
+### C5b · 2026-12-23 21:18 · P0 终端验证通过
+- **状态**：✅ 完成
+- **验证**：`meitu/scripts/start.sh` 一键跑通（日志 `meitu/logs/start.log`）；`pnpm install` OK；PG `healthy` 且第 1 次检查即就绪；`pnpm db:migrate` → `apply 001_init.sql` / `done: 1 applied, 0 skipped`；`pnpm typecheck && pnpm build` 全绿；`\dt` 列出 8 张表（7 业务表 + `schema_migrations`）
+- **修复**：首次启动 initdb 触发重启导致 `read ECONNRESET`，已在启动脚本加 healthy + `pg_isready` 就绪等待
+- **遗留**：无，进入 C6 / P1
+
 ### C5a · 2026-12-23 21:10 · 路径相对化（外层目录改名适配）
 - **状态**：✅ 完成
 - **产出**：`AGENT.md`、`docs/ACCEPTANCE.md` 去掉硬编码绝对路径，改为仓库根相对表述；外层求职文档的 `cd` 路径同步到新目录名
@@ -66,11 +72,11 @@
 
 ## 3. 当前状态与下一步
 
-**当前 checkpoint**：C5（代码就绪，待用户终端完成启动+迁移验收）
+**当前 checkpoint**：C5 ✅（P0 底座已终端验证通过）
 
 **已确认**：画布深度=先做 5 类节点+对话改画布（后续扩展批量生成/版本快照对比）；S7=纳入必过；核心用户流程 S1~S6 已认可。
 
-**下一步**：用户在终端执行 `pnpm install` → `docker compose up -d` → `pnpm db:migrate` → `pnpm typecheck`（见 `ACCEPTANCE.md` §1），通过后 C5 转 ✅ 并进入 C6 / P1。
+**下一步**：进入 C6 / P1（Agent 主链路：project/session/message REST + SSE Hub + LangGraph + PostgresSaver + 4 个创作工具），以 S1/S2/S3 流式与工具调用落库为完成标志。
 
 ---
 
@@ -78,7 +84,7 @@
 
 | 编号 | 阶段 | 完成标志（见 `ACCEPTANCE.md`） | 状态 |
 |---|---|---|---|
-| C5 | P0 规格与底座 | 一键启动 + `pnpm db:migrate` 通过 | ⚠️ 代码就绪，待验证 |
+| C5 | P0 规格与底座 | 一键启动 + `pnpm db:migrate` 通过 | ✅ 完成 |
 | C6 | P1 Agent 主链路 | S1/S2/S3 流式 + 工具调用 + checkpoint 落库 | ⏳ 未开始 |
 | C7 | P2 画布与生成 | S4/S5 关键帧与视频自动生成、画布更新 | ⏳ 未开始 |
 | C8 | P3 稳定性与可观测 | S6 trace + S7 重试/幂等/恢复 | ⏳ 未开始 |
