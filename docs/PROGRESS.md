@@ -27,6 +27,14 @@
 
 ## 2. Checkpoint 日志（append-only）
 
+### C6 · 2026-12-23 21:30 · P1 Agent 主链路
+- **状态**：✅ 完成
+- **产出**：Fastify REST（projects/sessions/messages/assets/traces）、SSE Hub、LangGraph `StateGraph`（plan→tool_call→summarize→respond）+ PostgresSaver、5 个创作工具与离线规划器、`commitNodeAsset` 事务写资产版本 + 画布
+- **验证**：`pnpm typecheck && pnpm build` 全绿；API 冒烟 S1~S3 通过——S1 出 13 token + 3 类工具与画布节点，S2 出 3 个 storyboard 节点与顺序连线，S3 生成 `shot-2 v2` 快照；`messages` 6 行（3 行含 tool_calls）、`trace_spans` 每轮 1 条带 latency；PostgresSaver 自动建 4 张 checkpoint 表（共 12 张表）
+- **修复**：`db.ts` 的 `noUncheckedIndexedAccess` 索引、`toolCalls` 类型、`/traces` JOIN 重复行；`start.sh` 拆分 `pnpm typecheck`/`pnpm build` 规避 `&&` 短路导致 errexit 失效
+- **commit / tag**：`112e1f3` / `3bcb8cf` / `aba7d84` / `56e6dec` / `e72dbd5`，tag `c6-p1`
+- **遗留**：P1 阶段 API 由本地命令启动（未并入 compose）；下一步 C7 / P2 接 Next.js 画布与异步任务 Worker
+
 ### C5b · 2026-12-23 21:18 · P0 终端验证通过
 - **状态**：✅ 完成
 - **验证**：`meitu/scripts/start.sh` 一键跑通（日志 `meitu/logs/start.log`）；`pnpm install` OK；PG `healthy` 且第 1 次检查即就绪；`pnpm db:migrate` → `apply 001_init.sql` / `done: 1 applied, 0 skipped`；`pnpm typecheck && pnpm build` 全绿；`\dt` 列出 8 张表（7 业务表 + `schema_migrations`）
@@ -72,11 +80,11 @@
 
 ## 3. 当前状态与下一步
 
-**当前 checkpoint**：C5 ✅（P0 底座已终端验证通过）
+**当前 checkpoint**：C6 ✅（P1 Agent 主链路已构建并冒烟通过）
 
 **已确认**：画布深度=先做 5 类节点+对话改画布（后续扩展批量生成/版本快照对比）；S7=纳入必过；核心用户流程 S1~S6 已认可。
 
-**下一步**：进入 C6 / P1（Agent 主链路：project/session/message REST + SSE Hub + LangGraph + PostgresSaver + 4 个创作工具），以 S1/S2/S3 流式与工具调用落库为完成标志。
+**下一步**：进入 C7 / P2（Next.js 三栏工作台 + React Flow 5 类节点 + SKIP LOCKED Worker + Mock Image/Video Provider），以 S4/S5 关键帧与视频自动生成、画布更新为完成标志。
 
 ---
 
@@ -85,7 +93,7 @@
 | 编号 | 阶段 | 完成标志（见 `ACCEPTANCE.md`） | 状态 |
 |---|---|---|---|
 | C5 | P0 规格与底座 | 一键启动 + `pnpm db:migrate` 通过 | ✅ 完成 |
-| C6 | P1 Agent 主链路 | S1/S2/S3 流式 + 工具调用 + checkpoint 落库 | ⏳ 未开始 |
+| C6 | P1 Agent 主链路 | S1/S2/S3 流式 + 工具调用 + checkpoint 落库 | ✅ 完成 |
 | C7 | P2 画布与生成 | S4/S5 关键帧与视频自动生成、画布更新 | ⏳ 未开始 |
 | C8 | P3 稳定性与可观测 | S6 trace + S7 重试/幂等/恢复 | ⏳ 未开始 |
 | C9 | P4 收尾包装 | 录屏 + README + 演示脚本 | ⏳ 未开始 |

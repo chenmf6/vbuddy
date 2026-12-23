@@ -11,11 +11,11 @@
 - [x] 验证：`docker compose up -d` + `pnpm db:migrate` + `pnpm typecheck`（C5b 通过）
 
 ## P1 · Agent 主链路（C6）
-- [ ] `projects` / `sessions` / `messages` REST API
-- [ ] Fastify + SSE Hub（按 projectId 广播）
-- [ ] LangGraph Agent（plan → tool_call → summarize → respond）+ PostgresSaver
-- [ ] 工具：draft_story / create_character / create_scene / create_storyboard
-- [ ] 覆盖 S1、S2、S3
+- [x] `projects` / `sessions` / `messages` REST API
+- [x] Fastify + SSE Hub（按 projectId 广播）
+- [x] LangGraph Agent（plan → tool_call → summarize → respond）+ PostgresSaver
+- [x] 工具：draft_story / create_character / create_scene / create_storyboard / revise_storyboard
+- [x] 覆盖 S1、S2、S3（已冒烟验证）
 
 ## P2 · 画布与生成（C7）
 - [ ] Next.js App Router 三栏工作台
