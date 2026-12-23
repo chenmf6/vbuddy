@@ -27,6 +27,12 @@
 
 ## 2. Checkpoint 日志（append-only）
 
+### C5a · 2026-12-23 21:10 · 路径相对化（外层目录改名适配）
+- **状态**：✅ 完成
+- **产出**：`AGENT.md`、`docs/ACCEPTANCE.md` 去掉硬编码绝对路径，改为仓库根相对表述；外层求职文档的 `cd` 路径同步到新目录名
+- **验证**：全工作区 `*.md` 扫描无旧路径残留
+- **commit**：见下方 git log 的 `chore: make paths repo-relative [C5]`
+
 ### C5 · 2026-12-23 21:05 · P0 规格与底座（代码就绪，待终端验证）
 - **状态**：⚠️ 代码完成，运行环境待验证
 - **产出**：monorepo 骨架、`.env.example`、`docker-compose.yml`、`db/migrations/001_init.sql` + `scripts/migrate.mjs`、`packages/shared` 共享类型、`apps/*` 占位、`specs/`（spec/design/tasks）

@@ -7,7 +7,7 @@
 ## 1. 一键启动
 
 ```bash
-cd /Users/chenKS/Documents/jd/美图/vbuddy
+# 在 vbuddy 仓库根目录执行
 
 # 1) 安装依赖（由用户在自己终端执行；CLI 环境有文件系统代理限制）
 export PATH="/Users/chenKS/.nvm/versions/node/v22.14.0/bin:$PATH"
