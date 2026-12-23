@@ -1,0 +1,76 @@
+# 架构设计
+
+> 从项目方案中提纯的工程内容，仅描述系统本身。技术栈冻结清单见 `../AGENT.md` §2。
+
+---
+
+## 1. 分层架构
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ Next.js App Router (Web)                                         │
+│  ├─ /project/[id]  三栏：左资产树 | 中 React Flow 画布 | 右 Agent 对话 │
+│  └─ SSE 客户端（流式 token + 任务进度增量渲染 + 断线重连）          │
+└───────────────────────────┬──────────────────────────────────────┘
+                            │ HTTP / SSE
+┌───────────────────────────▼──────────────────────────────────────┐
+│ Fastify API 服务                                                 │
+│  ├─ REST：projects / sessions / messages / assets / tasks          │
+│  ├─ SSE Hub：按 projectId 广播 token、tool_call、task.status        │
+│  └─ LangGraph Agent（checkpointer = PostgresSaver）                │
+│       节点：plan → tool_call → summarize → respond                 │
+└──────────────┬───────────────────────────────┬───────────────────┘
+               │ 入队（事务内写 tasks）          │ 读状态/资产
+┌──────────────▼───────────────────────────────▼───────────────────┐
+│ Worker 进程 ×N（PG SKIP LOCKED 抢占）                             │
+│  ├─ 状态机：pending → running → succeeded / failed / canceled      │
+│  ├─ 幂等键 idempotency_key + 指数退避重试 + 心跳超时回收            │
+│  └─ Provider Registry ──▶ MockProvider | 真实适配器(预留)          │
+└──────────────┬───────────────────────────────────────────────────┘
+               │
+┌──────────────▼───────────────────────────────────────────────────┐
+│ PostgreSQL（业务表 + 任务队列表 + LangGraph checkpoints + trace）   │
+│ 文件卷：assets（关键帧 PNG/SVG、视频 MP4）                           │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 2. 数据模型（6 张业务表 + 2 张框架表）
+
+| 表 | 关键字段 | 说明 |
+|---|---|---|
+| `projects` | id, title, art_style, canvas_json, created_at | 单 Project 承载全流程 |
+| `sessions` | id, project_id, title, context_summary | 会话与上下文压缩摘要 |
+| `messages` | id, session_id, role, content, tool_calls, trace_id | 流式消息与工具调用记录 |
+| `assets` | id, project_id, kind(story/character/scene/storyboard/frame/video), node_id, version, uri, parent_id | 创作资产 + 版本快照 |
+| `generation_tasks` | id, project_id, asset_id, type, status, idempotency_key, attempt, max_attempts, payload, error, locked_by, heartbeat_at, run_after | 异步任务队列主体 |
+| `task_events` | id, task_id, event, detail, created_at | 状态流转与排障日志 |
+| `langgraph_checkpoints` | 框架托管 | Agent 状态持久化与中断恢复 |
+| `trace_spans` | id, trace_id, parent_id, name, input, output, latency_ms, status | 自研轻量可观测，不依赖外部服务 |
+
+---
+
+## 3. 三个关键工程点
+
+1. **Agent 改画布闭环**：LangGraph 的 tool 直接写 `assets` + `projects.canvas_json`，SSE 推 `canvas.patch`，前端 React Flow 增量更新。
+2. **可靠异步任务**：事务内「建任务 + 出队可见」，Worker 用 `FOR UPDATE SKIP LOCKED` 无重复消费，`idempotency_key` 防重试重复生成，`heartbeat_at` 超时由协调器回收 `running` 任务，指数退避 + 死信。
+3. **可观测闭环**：每次请求生成 `trace_id` 贯穿 API → LangGraph → Tool → Task → Provider，`trace_spans` 记录输入输出与耗时，前端任务卡片展示失败原因与重试按钮。
+
+---
+
+## 4. 目录约定（规划）
+
+```
+vbuddy/
+├─ AGENT.md
+├─ docs/                 # 本目录：架构、验收、进度
+├─ specs/                # OpenSpec 风格 spec / design / tasks
+├─ apps/
+│  ├─ web/               # Next.js App Router 前端
+│  └─ server/            # Fastify API + LangGraph Agent + Worker
+├─ packages/
+│  └─ shared/            # 前后端共享类型与协议
+├─ docker-compose.yml
+└─ .env.example
+```
