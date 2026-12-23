@@ -20,10 +20,19 @@
 | 可观测 | 自研 `trace_spans`；不做 Langfuse、不做评测集 / Prompt 优化 |
 | 工程规范 | OpenSpec 风格 `specs/` |
 | 运行环境 | Docker Compose（PG + API + Worker） |
+| 画布深度 | 先做 5 类节点 + 对话改画布；批量生成 / 版本快照对比后续扩展 |
+| S7 可靠性验收 | 纳入必过（失败重试 / 幂等 / 崩溃恢复） |
 
 ---
 
 ## 2. Checkpoint 日志（append-only）
+
+### C5 · 2026-12-23 21:05 · P0 规格与底座（代码就绪，待终端验证）
+- **状态**：⚠️ 代码完成，运行环境待验证
+- **产出**：monorepo 骨架、`.env.example`、`docker-compose.yml`、`db/migrations/001_init.sql` + `scripts/migrate.mjs`、`packages/shared` 共享类型、`apps/*` 占位、`specs/`（spec/design/tasks）
+- **验证**：`node --check scripts/migrate.mjs` 通过；`docker compose config --quiet` 通过；git 4 个原子 commit + tag `c5-p0`
+- **commit / tag**：`922a05f` / `2fba1e8` / `f1c688b` / `d6659af`，tag `c5-p0`
+- **遗留**：本环境 Docker daemon 未运行、pnpm install 需用户终端执行；待用户在终端完成「一键启动 + 迁移」验收（见 `ACCEPTANCE.md` §1）后转 ✅
 
 ### C4 · 2026-12-23 20:58 · 项目文档自包含
 - **状态**：✅ 完成
@@ -51,13 +60,11 @@
 
 ## 3. 当前状态与下一步
 
-**当前 checkpoint**：C4（文档自包含，尚未动工）
+**当前 checkpoint**：C5（代码就绪，待用户终端完成启动+迁移验收）
 
-**待确认范围项（2 项）**：
-1. 画布交互深度：① 仅 5 类节点 + 对话改画布（建议）／ ② 加批量生成 + 版本快照对比（+30%）
-2. S7 可靠性验收：① 纳入必过（建议）／ ② 可选加分
+**已确认**：画布深度=先做 5 类节点+对话改画布（后续扩展批量生成/版本快照对比）；S7=纳入必过；核心用户流程 S1~S6 已认可。
 
-**下一步**：确认后进入 **P0（OpenSpec specs + monorepo + Docker Compose + PG schema）**，以「一键启动 + 迁移通过」为首个里程碑，完成后追加 C5。
+**下一步**：用户在终端执行 `pnpm install` → `docker compose up -d` → `pnpm db:migrate` → `pnpm typecheck`（见 `ACCEPTANCE.md` §1），通过后 C5 转 ✅ 并进入 C6 / P1。
 
 ---
 
@@ -65,7 +72,7 @@
 
 | 编号 | 阶段 | 完成标志（见 `ACCEPTANCE.md`） | 状态 |
 |---|---|---|---|
-| C5 | P0 规格与底座 | 一键启动 + `pnpm db:migrate` 通过 | ⏳ 未开始 |
+| C5 | P0 规格与底座 | 一键启动 + `pnpm db:migrate` 通过 | ⚠️ 代码就绪，待验证 |
 | C6 | P1 Agent 主链路 | S1/S2/S3 流式 + 工具调用 + checkpoint 落库 | ⏳ 未开始 |
 | C7 | P2 画布与生成 | S4/S5 关键帧与视频自动生成、画布更新 | ⏳ 未开始 |
 | C8 | P3 稳定性与可观测 | S6 trace + S7 重试/幂等/恢复 | ⏳ 未开始 |
