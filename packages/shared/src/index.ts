@@ -24,7 +24,7 @@ export interface Project {
   updatedAt: string;
 }
 
-export interface CanvasNodeData {
+export interface CanvasNodeData extends Record<string, unknown> {
   kind: AssetKind;
   label: string;
   prompt?: string;
