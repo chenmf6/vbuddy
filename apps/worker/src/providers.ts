@@ -77,8 +77,9 @@ async function mockImage(job: ProviderJob): Promise<ProviderResult> {
   <text x="42" y="332" fill="#f6f7fb" font-family="Inter,Arial,sans-serif" font-size="18" font-weight="700">${escapeXml(prompt)}</text>
   <text x="42" y="36" fill="${palette[2]}" font-family="monospace" font-size="13">MOCK KEYFRAME · ${escapeXml(nodeId)}</text>
 </svg>`;
-  // 轻微延时，让 SSE 状态流转在 UI 可见
-  await new Promise((r) => setTimeout(r, 600));
+  // 轻微延时，让 SSE 状态流转在 UI 可见；压测时可用 MOCK_PROVIDER_DELAY_MS 模拟长任务
+  const delayMs = Number(process.env.MOCK_PROVIDER_DELAY_MS || 600);
+  await new Promise((r) => setTimeout(r, delayMs));
   return saveFile(job.project_id, `${job.id}.svg`, svg);
 }
 

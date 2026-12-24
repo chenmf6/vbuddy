@@ -26,25 +26,49 @@ export interface NotifyPayload {
   error?: string;
 }
 
+/** 心跳续约：长任务执行期间定期刷新 lease，防止被判定僵死而重复抢占 */
+export function startHeartbeat(taskId: string): () => void {
+  const intervalMs = Number(process.env.WORKER_HEARTBEAT_MS || 5000);
+  const timer = setInterval(() => {
+    void (async () => {
+      try {
+        await withTransaction(async (client) => {
+          await client.query(
+            `UPDATE generation_tasks
+             SET heartbeat_at = now()
+             WHERE id = $1 AND status = 'running' AND locked_by = $2`,
+            [taskId, WORKER_ID]
+          );
+        });
+      } catch (err) {
+        console.warn(`[worker] heartbeat failed task=${taskId}:`, err instanceof Error ? err.message : String(err));
+      }
+    })();
+  }, intervalMs);
+  return () => clearInterval(timer);
+}
+
 /** 原子抢占：pending 到期任务 + heartbeat 超时的僵死 running 任务，SKIP LOCKED 无重复消费 */
 export async function claimTask(): Promise<WorkerTask | null> {
+  // 租约 TTL 秒数可配：默认 30s，S7c 崩溃恢复压测时可缩短
+  const staleSeconds = Number(process.env.WORKER_LEASE_TTL_SECONDS || 30);
   const rows = await withTransaction(async (client) => {
-    const res = await client.query<WorkerTask>(
+    const res = await client.query<WorkerTask & { prev_status?: string }>(
       `WITH picked AS (
-         SELECT id FROM generation_tasks
+         SELECT id, status FROM generation_tasks
          WHERE (status = 'pending' AND run_after <= now())
-            OR (status = 'running' AND heartbeat_at < now() - interval '30 seconds')
+            OR (status = 'running' AND heartbeat_at < now() - ($1 * interval '1 second'))
          ORDER BY created_at
          FOR UPDATE SKIP LOCKED
          LIMIT 1
        )
        UPDATE generation_tasks t
-       SET status = 'running', locked_by = $1, heartbeat_at = now(),
+       SET status = 'running', locked_by = $2, heartbeat_at = now(),
            attempt = t.attempt + 1, error = NULL, updated_at = now()
        FROM picked
        WHERE t.id = picked.id
-       RETURNING t.*`,
-      [WORKER_ID]
+       RETURNING t.*, picked.status AS prev_status`,
+      [staleSeconds, WORKER_ID]
     );
     const task = res.rows[0];
     if (task) {
@@ -52,6 +76,12 @@ export async function claimTask(): Promise<WorkerTask | null> {
         `INSERT INTO task_events (task_id, event, detail) VALUES ($1, 'running', $2::jsonb)`,
         [task.id, JSON.stringify({ workerId: WORKER_ID, attempt: task.attempt })]
       );
+      if (task.prev_status === "running") {
+        await client.query(
+          `INSERT INTO task_events (task_id, event, detail) VALUES ($1, 'recovered', $2::jsonb)`,
+          [task.id, JSON.stringify({ workerId: WORKER_ID, reason: "heartbeat_timeout" })]
+        );
+      }
     }
     return res.rows;
   });
@@ -158,6 +188,18 @@ export async function completeTask(
       [task.id, JSON.stringify({ uri: result.uri, provider: result.provider, durationMs, version })]
     );
 
+    await client.query(
+      `INSERT INTO trace_spans (trace_id, name, input, output, latency_ms, status)
+       VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, 'ok')`,
+      [
+        String(task.payload.traceId ?? task.id),
+        `task.${task.type}`,
+        JSON.stringify({ nodeId: sourceNodeId, targetNodeId: nodeId, attempt: task.attempt }),
+        JSON.stringify({ uri: result.uri, provider: result.provider, version, bytes: result.bytes }),
+        Date.now() - startedAt,
+      ]
+    );
+
     return {
       projectId: task.project_id,
       taskId: task.id,
@@ -232,6 +274,7 @@ export async function processOne(): Promise<boolean> {
   if (!task) return false;
   const started = Date.now();
   console.log(`[worker] claimed task=${task.id} type=${task.type} attempt=${task.attempt}`);
+  const stopHeartbeat = startHeartbeat(task.id);
   try {
     const result = await runProvider(task);
     const payload = await completeTask(task, result, Date.now() - started);
@@ -239,6 +282,8 @@ export async function processOne(): Promise<boolean> {
   } catch (err) {
     const payload = await failTask(task, err);
     await notifyServer(payload);
+  } finally {
+    stopHeartbeat();
   }
   return true;
 }
