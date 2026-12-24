@@ -5,12 +5,18 @@ type Subscriber = { res: ServerResponse; lastEventId?: string };
 
 const subscribers = new Map<string, Set<Subscriber>>();
 
-export function subscribe(projectId: string, res: ServerResponse): () => void {
+export function subscribe(
+  projectId: string,
+  res: ServerResponse,
+  origin?: string
+): () => void {
+  // SSE 走 reply.raw，绕过了 @fastify/cors，需手动补齐 CORS 头
   res.writeHead(200, {
     "Content-Type": "text/event-stream; charset=utf-8",
     "Cache-Control": "no-cache, no-transform",
     Connection: "keep-alive",
     "X-Accel-Buffering": "no",
+    ...(origin ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
   });
   res.write(": connected\n\n");
 

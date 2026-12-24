@@ -94,7 +94,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // SSE：连接后由 POST /sessions/:id/chat 触发事件广播
   app.get<{ Params: { id: string } }>("/projects/:id/events", async (req, reply) => {
     const raw = reply.raw;
-    subscribe(req.params.id, raw);
+    subscribe(req.params.id, raw, req.headers.origin);
     // 交给 Node 原生响应，Fastify 不再自动结束
     return await new Promise<never>(() => {});
   });
