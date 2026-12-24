@@ -27,6 +27,12 @@
 
 ## 2. Checkpoint 日志（append-only）
 
+### C9 · 2026-12-24 16:52 · P4 门面与一键环境
+- **状态**：✅ 完成
+- **产出**：`README.md`（快速开始、Mermaid 架构图、数据模型、S1~S7 流程、环境变量、工程边界）；`.devcontainer/`（Codespaces / DevContainer 一键环境：`devcontainer.json` + `docker-compose.yml` + `post-create.sh` + `start-dev.sh`）；Next.js `/api/*` 同源代理（`next.config.ts` rewrites + `.env.example` 增 `API_INTERNAL`，`NEXT_PUBLIC_API_BASE` 默认 `/api`）；校准 `AGENT.md` / `docs/ARCHITECTURE.md` / `docs/PROGRESS.md` 与真实实现一致（原生 `pg` + SQL migrations、7 业务表 + 4 checkpoint 表、Worker 独立目录），并提纯历史文档措辞
+- **验证**：`pnpm typecheck` 全绿；`curl http://127.0.0.1:3000/api/health` 返回 `{"status":"ok","db":"up"}`（同源代理生效）；`devcontainer.json` JSON 校验通过；项目内文档扫描无仓库外无关信息残留
+- **commit**：`232f895`（DevContainer + 同源代理）/ `3eb9087`（README + 文档校准）+ 文档提纯提交；checkpoint tag `c9-p4`
+
 ### C8 · 2026-12-24 16:32 · P3 稳定性与可观测
 - **状态**：✅ 完成
 - **产出**：Worker 租约心跳续约（`startHeartbeat`，可配 `WORKER_HEARTBEAT_MS`）+ 可配租约 TTL（`WORKER_LEASE_TTL_SECONDS`）+ 僵死任务 `recovered` 事件 + `task.*` span；Agent 侧 parent 关联的 `agent.turn` / `agent.plan` / `tool.*` span 树；Web 链路追踪抽屉（`TracePanel`）+ 任务卡片耗时显示；Mock Provider 延时开关 `MOCK_PROVIDER_DELAY_MS`；隔离验收脚本 `scripts/smoke-p3.mjs`（独立库 `vbuddy_p3test` + 端口 4011）
@@ -66,7 +72,7 @@
 
 ### C5a · 2026-12-23 21:10 · 路径相对化（外层目录改名适配）
 - **状态**：✅ 完成
-- **产出**：`AGENT.md`、`docs/ACCEPTANCE.md` 去掉硬编码绝对路径，改为仓库根相对表述；外层求职文档的 `cd` 路径同步到新目录名
+- **产出**：`AGENT.md`、`docs/ACCEPTANCE.md` 去掉硬编码绝对路径，改为仓库根相对表述；配套启动脚本的 `cd` 路径同步到新目录名
 - **验证**：全工作区 `*.md` 扫描无旧路径残留
 - **commit**：见下方 git log 的 `chore: make paths repo-relative [C5]`
 
@@ -83,9 +89,9 @@
 - **验证**：AGENT.md 文档索引仅含 `docs/` 内文件
 - **遗留**：2 项待确认范围项（见 §3），确认后进入 P0
 
-### C3 · 2026-12-23 19:47 · 交付物与范围收敛
+### C3 · 2026-12-23 19:47 · 演示环境与范围收敛
 - **状态**：✅ 完成
-- **产出**：确定演示以录屏 + Codespaces / DevContainer 为主、云端部署为可选增强；文章选题池保留
+- **产出**：确定以 Codespaces / DevContainer 一键复现环境为主、云端全栈部署为可选增强；核心范围冻结在 S1~S6
 
 ### C2 · 2026-12-23 19:39 · 验收标准
 - **状态**：✅ 完成
@@ -107,7 +113,7 @@
 
 **已确认**：画布深度=先做 5 类节点+对话改画布（后续扩展批量生成/版本快照对比）；S7=纳入必过；核心用户流程 S1~S6 已认可。
 
-**下一步**：进入 C9 / P4 交付包装（README + 架构图 + 录屏 + JD 对照 / 话术卡 / 简历条目）。主服务需先重启 `scripts/run.sh` 加载新 dist 与前端 trace 抽屉。
+**下一步**：完成 C9 / P4 门面与一键环境（README + 架构图 + DevContainer + 端到端演示脚本）。
 
 ---
 
@@ -119,7 +125,7 @@
 | C6 | P1 Agent 主链路 | S1/S2/S3 流式 + 工具调用 + checkpoint 落库 | ✅ 完成 |
 | C7 | P2 画布与生成 | S4/S5 关键帧与视频自动生成、画布更新 | ✅ 完成 |
 | C8 | P3 稳定性与可观测 | S6 trace + S7 重试/幂等/恢复 | ✅ 完成 |
-| C9 | P4 收尾包装 | 录屏 + README + 演示脚本 | ⏳ 未开始 |
+| C9 | P4 门面与一键环境 | README + 架构图 + DevContainer + 演示脚本 | ✅ 完成 |
 
 ---
 

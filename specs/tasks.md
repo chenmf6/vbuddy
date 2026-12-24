@@ -32,4 +32,4 @@
 ## P4 · 收尾包装（C9）
 - [ ] README + 架构图
 - [ ] `.devcontainer` / Codespaces 配置
-- [ ] 演示脚本与录屏
+- [ ] 端到端演示脚本（S1~S6）
