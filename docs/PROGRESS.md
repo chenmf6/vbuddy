@@ -27,6 +27,13 @@
 
 ## 2. Checkpoint 日志（append-only）
 
+### C8 · 2026-12-24 16:32 · P3 稳定性与可观测
+- **状态**：✅ 完成
+- **产出**：Worker 租约心跳续约（`startHeartbeat`，可配 `WORKER_HEARTBEAT_MS`）+ 可配租约 TTL（`WORKER_LEASE_TTL_SECONDS`）+ 僵死任务 `recovered` 事件 + `task.*` span；Agent 侧 parent 关联的 `agent.turn` / `agent.plan` / `tool.*` span 树；Web 链路追踪抽屉（`TracePanel`）+ 任务卡片耗时显示；Mock Provider 延时开关 `MOCK_PROVIDER_DELAY_MS`；隔离验收脚本 `scripts/smoke-p3.mjs`（独立库 `vbuddy_p3test` + 端口 4011）
+- **验证**：`pnpm typecheck && pnpm build` 全绿；`node scripts/smoke-p3.mjs` 全过——S6 同 trace_id 5 spans（root+plan+3 tool，均带 latency_ms 与 parent_id）；S7a `attempt=2` / `backoff=2s` / `pending→running→retry_scheduled→running→succeeded`；S7c SIGKILL 假死 Worker 后 `recovered` 事件 + 自动重跑成功；并发 3 Worker × 18 任务全成功、18 assets、0 重复抢占
+- **commit**：`ed19160` / `1a781db` / `43fd72d` / `4f6f50e`
+- **遗留**：主服务需重启 `scripts/run.sh` 以加载新 dist 与前端 trace 面板；下一步 C9 / P4 交付包装
+
 ### C7a · 2026-12-24 16:22 · 浏览器 SSE CORS 修复
 - **状态**：✅ 完成
 - **根因**：`/projects/:id/events` 用 `reply.raw` 直写响应头，绕过 `@fastify/cors`（`origin: true`），缺 `Access-Control-Allow-Origin`，浏览器 EventSource 被拦截，页面显示「SSE 未连接」；`/chat` 异步执行后依赖 SSE 推送结果，故表现为「输入对话无输出」
@@ -96,11 +103,11 @@
 
 ## 3. 当前状态与下一步
 
-**当前 checkpoint**：C7 ✅（P2 画布与生成已完成并端到端冒烟通过）
+**当前 checkpoint**：C8 ✅（P3 稳定性与可观测已完成并隔离验收通过）
 
 **已确认**：画布深度=先做 5 类节点+对话改画布（后续扩展批量生成/版本快照对比）；S7=纳入必过；核心用户流程 S1~S6 已认可。
 
-**下一步**：进入 C8 / P3（补齐 S6 `trace_spans` 面板、S7a 失败重试与 S7c 崩溃恢复验证、并发压测），完成后进入 C9 / P4 交付包装。
+**下一步**：进入 C9 / P4 交付包装（README + 架构图 + 录屏 + JD 对照 / 话术卡 / 简历条目）。主服务需先重启 `scripts/run.sh` 加载新 dist 与前端 trace 抽屉。
 
 ---
 
@@ -111,7 +118,7 @@
 | C5 | P0 规格与底座 | 一键启动 + `pnpm db:migrate` 通过 | ✅ 完成 |
 | C6 | P1 Agent 主链路 | S1/S2/S3 流式 + 工具调用 + checkpoint 落库 | ✅ 完成 |
 | C7 | P2 画布与生成 | S4/S5 关键帧与视频自动生成、画布更新 | ✅ 完成 |
-| C8 | P3 稳定性与可观测 | S6 trace + S7 重试/幂等/恢复 | ⏳ 未开始 |
+| C8 | P3 稳定性与可观测 | S6 trace + S7 重试/幂等/恢复 | ✅ 完成 |
 | C9 | P4 收尾包装 | 录屏 + README + 演示脚本 | ⏳ 未开始 |
 
 ---
