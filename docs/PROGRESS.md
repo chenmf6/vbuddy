@@ -27,6 +27,14 @@
 
 ## 2. Checkpoint 日志（append-only）
 
+### C7a · 2026-12-24 16:22 · 浏览器 SSE CORS 修复
+- **状态**：✅ 完成
+- **根因**：`/projects/:id/events` 用 `reply.raw` 直写响应头，绕过 `@fastify/cors`（`origin: true`），缺 `Access-Control-Allow-Origin`，浏览器 EventSource 被拦截，页面显示「SSE 未连接」；`/chat` 异步执行后依赖 SSE 推送结果，故表现为「输入对话无输出」
+- **产出**：`events.ts` `subscribe()` 增 `origin` 参数回显 Origin + `Vary: Origin`；`routes.ts` 传入 `req.headers.origin`；顺带提交 Next.js `next dev` 生成/改写的 `next-env.d.ts` 与 `apps/web/AGENTS.md`
+- **验证**：`pnpm --filter @vbuddy/server typecheck && build` 全绿；`curl -i -H 'Origin: http://localhost:3000' .../events` 返回 `Access-Control-Allow-Origin: http://localhost:3000`；CDP 复测页面徽章「SSE 已连接」、console 0 error、发送「拆成 3 个分镜」即时收到 Agent 回复 + 工具调用 + 任务卡片、资产树 8 项（含关键帧/视频已生成）
+- **commit**：`9d452c7`（CORS 修复）/ `cf51d73`（Next 生成文件）
+- **遗留**：无；下一步 C8 / P3
+
 ### C7 · 2026-12-24 16:01 · P2 画布与生成
 - **状态**：✅ 完成
 - **产出**：Next.js 16 App Router 三栏工作台（左资产树 / 中 React Flow v12 5 类节点 / 右 Agent 对话 + 任务卡片 + SSE 增量）；API 任务入队（幂等键 + 事务）、任务事件查询、文件卷读取（防路径穿越）、Worker→SSE 广播回调；独立 Worker（`FOR UPDATE SKIP LOCKED` + 心跳超时回收 + 指数退避重试）、Mock Image（SVG 落盘）/ Mock Video（ffmpeg 合成 3s MP4）Provider；`scripts/dev.mjs` 与外层 `scripts/run.sh`
