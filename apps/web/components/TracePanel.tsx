@@ -25,21 +25,21 @@ export default function TracePanel({ traces, onRefresh }: Props) {
     return tb.localeCompare(ta);
   });
 
-  function renderTree(spans: TraceSpanRecord[], parentId: string | null, depth: number) {
-    return spans
-      .filter((s) => s.parent_id === parentId)
-      .map((s) => (
-        <div key={s.id} style={{ marginLeft: depth * 14 }}>
-          <div className="trace-row">
-            <span className="trace-name">{s.name}</span>
-            <span className={`trace-status status-${s.status === "ok" ? "succeeded" : s.status}`}>
-              {s.status}
-            </span>
-            <span className="trace-latency">{s.latency_ms ?? "—"}ms</span>
-          </div>
-          {renderTree(spans, s.id, depth + 1)}
+  function renderSpan(spans: TraceSpanRecord[], span: TraceSpanRecord, depth: number) {
+    return (
+      <div key={span.id}>
+        <div className="trace-row" style={{ marginLeft: depth * 14 }}>
+          <span className="trace-name">{span.name}</span>
+          <span className={`trace-status status-${span.status === "ok" ? "succeeded" : span.status}`}>
+            {span.status}
+          </span>
+          <span className="trace-latency">{span.latency_ms ?? "—"}ms</span>
         </div>
-      ));
+        {spans
+          .filter((s) => s.parent_id === span.id)
+          .map((child) => renderSpan(spans, child, depth + 1))}
+      </div>
+    );
   }
 
   return (
@@ -72,7 +72,7 @@ export default function TracePanel({ traces, onRefresh }: Props) {
                   </div>
                   {selected === tid && (
                     <div className="trace-tree">
-                      {roots.map((s) => renderTree(spans, s.id, 0))}
+                      {roots.map((s) => renderSpan(spans, s, 0))}
                     </div>
                   )}
                 </div>

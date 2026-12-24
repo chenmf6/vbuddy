@@ -41,13 +41,26 @@ export default function Workbench({ projectId }: { projectId: string }) {
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
 
+  /** 合并画布节点：保留 React Flow 已测量的尺寸，避免 reload/SSE 覆盖导致节点隐藏与连线丢失 */
+  const mergeNodes = useCallback(
+    (rawNodes: Parameters<typeof toFlowNodes>[0]) =>
+      setNodes((prev) => {
+        const measured = new Map(prev.map((n) => [n.id, n.measured]));
+        return toFlowNodes(rawNodes).map((n) => ({
+          ...n,
+          measured: measured.get(n.id),
+        }));
+      }),
+    []
+  );
+
   const reload = useCallback(async () => {
     const detail = await api<ProjectDetail>(`/projects/${projectId}`);
     setProject(detail.project);
     setAssets(detail.assets);
     const sid = detail.sessions[0]?.id ?? "";
     setSessionId(sid);
-    setNodes(toFlowNodes(detail.project.canvas_json?.nodes ?? []));
+    mergeNodes(detail.project.canvas_json?.nodes ?? []);
     setEdges(toFlowEdges(detail.project.canvas_json?.edges ?? []));
     const [msgs, taskRes, traceRes] = await Promise.all([
       sid
@@ -59,7 +72,7 @@ export default function Workbench({ projectId }: { projectId: string }) {
     setMessages(msgs);
     setTasks(taskRes.tasks);
     setTraces(traceRes);
-  }, [projectId]);
+  }, [projectId, mergeNodes]);
 
   useEffect(() => {
     reload().catch((e) => setError(String(e)));
@@ -82,7 +95,7 @@ export default function Workbench({ projectId }: { projectId: string }) {
 
     bind("token", (ev) => setStreaming((s) => s + ev.text));
     bind("canvas.patch", (ev) => {
-      if (ev.patch.nodes) setNodes(toFlowNodes(ev.patch.nodes));
+      if (ev.patch.nodes) mergeNodes(ev.patch.nodes);
       if (ev.patch.edges) setEdges(toFlowEdges(ev.patch.edges));
       setStreaming("");
       void reload().catch(console.error);
