@@ -64,7 +64,20 @@ export default function ChatPanel({ messages, streaming, tasks, onSend }: Props)
             </div>
             <div className="row" style={{ color: "var(--muted)", fontSize: 11, marginTop: 3 }}>
               <span>attempt {t.attempt}/{t.max_attempts}</span>
-              <span>{t.events?.length ?? 0} 条事件</span>
+              <span>
+                {(() => {
+                  const ok = t.events?.find((e) => e.event === "succeeded");
+                  const dur = ok?.detail?.durationMs;
+                  if (typeof dur === "number") return `${t.events?.length ?? 0} 条事件 · ${dur}ms`;
+                  const first = t.events?.[0]?.created_at;
+                  const last = t.events?.[t.events.length - 1]?.created_at;
+                  if (first && last) {
+                    const ms = new Date(last).getTime() - new Date(first).getTime();
+                    if (ms > 0) return `${t.events?.length ?? 0} 条事件 · ${ms}ms`;
+                  }
+                  return `${t.events?.length ?? 0} 条事件`;
+                })()}
+              </span>
             </div>
             {t.error && <div className="err">{t.error}</div>}
           </div>

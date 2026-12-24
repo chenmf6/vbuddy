@@ -81,6 +81,18 @@ export interface TaskRecord {
   events: TaskEventRecord[];
 }
 
+export interface TraceSpanRecord {
+  id: string;
+  trace_id: string;
+  parent_id: string | null;
+  name: string;
+  input: Record<string, unknown> | null;
+  output: Record<string, unknown> | null;
+  latency_ms: number | null;
+  status: string;
+  created_at: string;
+}
+
 export interface ProjectDetail {
   project: ProjectRecord;
   sessions: Array<{ id: string; project_id: string; title: string }>;

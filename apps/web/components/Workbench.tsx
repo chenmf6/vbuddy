@@ -17,8 +17,10 @@ import {
   type ProjectDetail,
   type ProjectRecord,
   type TaskRecord,
+  type TraceSpanRecord,
 } from "@/lib/api";
 import AssetRail from "./AssetRail";
+import TracePanel from "./TracePanel";
 import CanvasBoard, {
   toFlowEdges,
   toFlowNodes,
@@ -32,6 +34,7 @@ export default function Workbench({ projectId }: { projectId: string }) {
   const [assets, setAssets] = useState<AssetRecord[]>([]);
   const [messages, setMessages] = useState<MessageRecord[]>([]);
   const [tasks, setTasks] = useState<TaskRecord[]>([]);
+  const [traces, setTraces] = useState<TraceSpanRecord[]>([]);
   const [nodes, setNodes] = useState<CreativeFlowNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [streaming, setStreaming] = useState("");
@@ -46,14 +49,16 @@ export default function Workbench({ projectId }: { projectId: string }) {
     setSessionId(sid);
     setNodes(toFlowNodes(detail.project.canvas_json?.nodes ?? []));
     setEdges(toFlowEdges(detail.project.canvas_json?.edges ?? []));
-    const [msgs, taskRes] = await Promise.all([
+    const [msgs, taskRes, traceRes] = await Promise.all([
       sid
         ? api<MessageRecord[]>(`/sessions/${sid}/messages`)
         : Promise.resolve([] as MessageRecord[]),
       api<{ tasks: TaskRecord[] }>(`/projects/${projectId}/tasks`),
+      api<TraceSpanRecord[]>(`/projects/${projectId}/traces`),
     ]);
     setMessages(msgs);
     setTasks(taskRes.tasks);
+    setTraces(traceRes);
   }, [projectId]);
 
   useEffect(() => {
@@ -149,6 +154,9 @@ export default function Workbench({ projectId }: { projectId: string }) {
           {connected ? "SSE 已连接" : "SSE 未连接"}
         </span>
         {error && <span style={{ color: "#b91c1c", fontSize: 12 }}>{error}</span>}
+        <span style={{ marginLeft: "auto" }}>
+          <TracePanel traces={traces} onRefresh={() => void reload().catch(console.error)} />
+        </span>
       </header>
       <div className="workbench">
         <aside className="rail">
