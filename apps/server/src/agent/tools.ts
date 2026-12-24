@@ -1,9 +1,11 @@
 import type { CanvasDocument } from "@vbuddy/shared";
 import { commitNodeAsset, getProject } from "../canvas.js";
+import { query } from "../db.js";
 
 export interface ToolContext {
   projectId: string;
   traceId: string;
+  parentSpanId?: string;
   emit: (event: import("@vbuddy/shared").ServerEvent) => void;
 }
 
@@ -38,6 +40,7 @@ async function apply(
   spec: ToolCallSpec,
   fn: () => Promise<Omit<Parameters<typeof commitNodeAsset>[0], "projectId">>
 ): Promise<ToolResult> {
+  const started = Date.now();
   const { canvas } = await commitNodeAsset({ projectId: ctx.projectId, ...(await fn()) });
   ctx.emit({
     type: "tool_call",
@@ -46,6 +49,11 @@ async function apply(
     args: spec.args,
   });
   ctx.emit({ type: "canvas.patch", traceId: ctx.traceId, patch: { nodes: canvas.nodes, edges: canvas.edges } });
+  await query(
+    `INSERT INTO trace_spans (trace_id, parent_id, name, input, output, latency_ms, status)
+     VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, 'ok')`,
+    [ctx.traceId, ctx.parentSpanId ?? null, `tool.${spec.name}`, JSON.stringify(spec.args), JSON.stringify({ summary: `${spec.name}: ok` }), Date.now() - started]
+  );
   return { name: spec.name, args: spec.args, summary: `${spec.name}: ok`, canvas };
 }
 

@@ -18,6 +18,7 @@ const State = Annotation.Root({
 export interface RunContext {
   emit: (event: ServerEvent) => void;
   traceId: string;
+  parentSpanId?: string;
 }
 
 let checkpointerPromise: Promise<PostgresSaver> | null = null;
@@ -51,15 +52,21 @@ async function emitTokens(
 export function buildAgent(ctx: RunContext) {
   const workflow = new StateGraph(State)
     .addNode("plan", async (state) => {
+      const started = Date.now();
       const plan = await planTurn(state.projectId, state.userText);
       await emitTokens(ctx, plan.preamble);
+      await query(
+        `INSERT INTO trace_spans (trace_id, parent_id, name, input, output, latency_ms, status)
+         VALUES ($1, $2, 'agent.plan', $3::jsonb, $4::jsonb, $5, 'ok')`,
+        [ctx.traceId, ctx.parentSpanId ?? null, JSON.stringify({ userText: state.userText }), JSON.stringify({ tools: plan.tools.map((t) => t.name) }), Date.now() - started]
+      );
       return { tools: plan.tools, reply: plan.reply };
     })
     .addNode("tool_call", async (state) => {
       const results: ToolResult[] = [];
       for (const spec of state.tools) {
         const res = await executeTool(
-          { projectId: state.projectId, traceId: ctx.traceId, emit: ctx.emit },
+          { projectId: state.projectId, traceId: ctx.traceId, parentSpanId: ctx.parentSpanId, emit: ctx.emit },
           spec
         );
         results.push(res);
@@ -126,7 +133,16 @@ export async function runAgent(params: {
     [params.sessionId, params.userText, params.traceId]
   );
 
+  // 先落 root span，子 span 通过 parent_id 挂到同一 trace_id 下
+  const rootSpan = await query<{ id: string }>(
+    `INSERT INTO trace_spans (trace_id, name, input, status)
+     VALUES ($1, 'agent.turn', $2::jsonb, 'running') RETURNING id`,
+    [params.traceId, JSON.stringify({ userText: params.userText })]
+  );
+  ctx.parentSpanId = rootSpan[0]?.id;
+
   let reply = "";
+  let spanStatus = "ok";
   try {
     const finalState = await graph.invoke(
       {
@@ -142,30 +158,28 @@ export async function runAgent(params: {
     );
     reply = String(finalState.reply ?? "");
   } catch (err) {
+    spanStatus = "error";
     ctx.emit({
       type: "error",
       traceId: params.traceId,
       message: err instanceof Error ? err.message : String(err),
     });
     throw err;
+  } finally {
+    // 无论成功失败都补齐 root span 耗时与状态，保证链路可追踪
+    await query(
+      `UPDATE trace_spans
+       SET output = $2::jsonb, latency_ms = $3, status = $4
+       WHERE trace_id = $1 AND name = 'agent.turn' AND parent_id IS NULL`,
+      [params.traceId, JSON.stringify({ tools: toolCalls.map((t) => t.name), reply }), Date.now() - started, spanStatus]
+    );
   }
 
-  // 落库 assistant 消息 + tool_calls + trace_spans
-
+  // 落库 assistant 消息 + tool_calls
   await query(
     `INSERT INTO messages (session_id, role, content, tool_calls, trace_id)
      VALUES ($1, 'assistant', $2, $3::jsonb, $4)`,
     [params.sessionId, reply, JSON.stringify(toolCalls), params.traceId]
-  );
-  await query(
-    `INSERT INTO trace_spans (trace_id, name, input, output, latency_ms, status)
-     VALUES ($1, 'agent.turn', $2::jsonb, $3::jsonb, $4, 'ok')`,
-    [
-      params.traceId,
-      JSON.stringify({ userText: params.userText }),
-      JSON.stringify({ tools: toolCalls.map((t) => t.name), reply }),
-      Date.now() - started,
-    ]
   );
 }
 
