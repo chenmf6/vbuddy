@@ -1,0 +1,43 @@
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm
+    volumes:
+      - ..:/workspaces/vbuddy:cached
+    working_dir: /workspaces/vbuddy
+    command: sleep infinity
+    environment:
+      DATABASE_URL: postgres://vbuddy:vbuddy@postgres:5432/vbuddy
+      API_PORT: "4000"
+      WEB_PORT: "3000"
+      API_BASE: http://127.0.0.1:4000
+      NEXT_PUBLIC_API_BASE: /api
+      API_INTERNAL: http://127.0.0.1:4000
+      DEMO_USER_ID: 00000000-0000-4000-8000-000000000001
+      MOCK_FAIL_FIRST: "0"
+      WORKER_POLL_MS: "500"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+      - "4000:4000"
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vbuddy
+      POSTGRES_PASSWORD: vbuddy
+      POSTGRES_DB: vbuddy
+    ports:
+      - "5432:5432"
+    volumes:
+      - vbuddy_devcontainer_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vbuddy -d vbuddy"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+volumes:
+  vbuddy_devcontainer_pgdata:
