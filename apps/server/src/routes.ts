@@ -3,9 +3,12 @@ import type { FastifyInstance } from "fastify";
 import { query } from "./db.js";
 import { subscribe, publish } from "./events.js";
 import { runAgent } from "./agent/graph.js";
+import { registerTaskRoutes } from "./tasks.js";
 import type { ProjectRow, AssetRow } from "./canvas.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
+  await registerTaskRoutes(app);
+
   app.get("/health", async () => {
     await query("SELECT 1");
     return { status: "ok", db: "up" };
