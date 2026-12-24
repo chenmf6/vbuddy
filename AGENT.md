@@ -13,6 +13,7 @@
 - **判断准则**：任何功能若服务不了上述核心流程与系统可靠性，一律不做。
 
 **项目内文档索引**（全部位于本仓库内，无外部依赖）：
+- `README.md` — 快速开始、架构图、核心流程与环境变量
 - `docs/ARCHITECTURE.md` — 分层架构、数据模型、关键工程点、目录约定
 - `docs/ACCEPTANCE.md` — 一键启动、启动判定、核心流程 S1~S6/S7、完成定义
 - `docs/PROGRESS.md` — 决策总表、checkpoint 日志、当前进度、Git 提交纪律
@@ -27,7 +28,7 @@
 | 画布 | `@xyflow/react` + 右侧 Agent 对话面板 | 冻结 |
 | 业务服务 | Fastify + TypeScript | 冻结（不换 NestJS / Express） |
 | Agent | LangGraph (JS) + `PostgresSaver` | 冻结 |
-| 数据库 / ORM | PostgreSQL + Drizzle ORM | 冻结（不换 Prisma / SQLite） |
+| 数据库 / 访问层 | PostgreSQL + 原生 `pg` + SQL migrations | 冻结（不换 Prisma / SQLite / ORM） |
 | 实时 / 队列 | SSE + PG `SKIP LOCKED` Worker | 冻结（不换 WS / BullMQ+Redis） |
 | 模型层 | Provider Registry + Mock Provider（免 key 可跑） | 冻结 |
 | 可观测 | 自研 `trace_spans` 表 | 冻结 |

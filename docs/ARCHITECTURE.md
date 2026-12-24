@@ -36,7 +36,7 @@
 
 ---
 
-## 2. 数据模型（6 张业务表 + 2 张框架表）
+## 2. 数据模型（7 张业务表 + 4 张 checkpoint 表）
 
 | 表 | 关键字段 | 说明 |
 |---|---|---|
@@ -59,18 +59,22 @@
 
 ---
 
-## 4. 目录约定（规划）
+## 4. 目录约定
 
 ```
 vbuddy/
-├─ AGENT.md
+├─ AGENT.md / README.md  # 协作约定 / 仓库门面
 ├─ docs/                 # 本目录：架构、验收、进度
 ├─ specs/                # OpenSpec 风格 spec / design / tasks
+├─ db/migrations/        # SQL 迁移
+├─ scripts/              # migrate.mjs / dev.mjs / smoke-p3.mjs
+├─ .devcontainer/        # Codespaces / DevContainer 一键环境
 ├─ apps/
-│  ├─ web/               # Next.js App Router 前端
-│  └─ server/            # Fastify API + LangGraph Agent + Worker
+│  ├─ web/               # Next.js App Router + React Flow
+│  ├─ server/            # Fastify API + LangGraph Agent + SSE Hub
+│  └─ worker/            # 独立任务消费进程 + Provider 实现
 ├─ packages/
-│  └─ shared/            # 前后端共享类型与协议
+│  └─ shared/            # 前后端共享类型与 ServerEvent 协议
 ├─ docker-compose.yml
 └─ .env.example
 ```

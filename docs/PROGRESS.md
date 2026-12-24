@@ -14,7 +14,7 @@
 | 画布 | `@xyflow/react` + 右侧 Agent 对话面板 |
 | 业务服务 | Fastify + TS（不换 NestJS / Express） |
 | Agent | LangGraph (JS) + PostgresSaver |
-| 数据库 / ORM | PostgreSQL + Drizzle（不换 Prisma / SQLite） |
+| 数据库 / 访问层 | PostgreSQL + 原生 `pg` + SQL migrations（不换 Prisma / SQLite / ORM） |
 | 实时 / 队列 | SSE + PG `SKIP LOCKED` Worker（不换 WS / BullMQ+Redis） |
 | 模型层 | Provider Registry + Mock Provider（免 key 可跑） |
 | 可观测 | 自研 `trace_spans`；不做 Langfuse、不做评测集 / Prompt 优化 |
