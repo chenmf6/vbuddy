@@ -27,6 +27,14 @@
 
 ## 2. Checkpoint 日志（append-only）
 
+### C7 · 2026-12-24 16:01 · P2 画布与生成
+- **状态**：✅ 完成
+- **产出**：Next.js 16 App Router 三栏工作台（左资产树 / 中 React Flow v12 5 类节点 / 右 Agent 对话 + 任务卡片 + SSE 增量）；API 任务入队（幂等键 + 事务）、任务事件查询、文件卷读取（防路径穿越）、Worker→SSE 广播回调；独立 Worker（`FOR UPDATE SKIP LOCKED` + 心跳超时回收 + 指数退避重试）、Mock Image（SVG 落盘）/ Mock Video（ffmpeg 合成 3s MP4）Provider；`scripts/dev.mjs` 与外层 `scripts/run.sh`
+- **验证**：`pnpm typecheck && pnpm build` 全绿（含 Next 生产构建）；S1→S2→S4→S5→S7b 端到端冒烟全部通过——S4 SVG 1151B `image/svg+xml`、S5 MP4 281301B `video/mp4`（文件头 `ftyp`）、每任务 3 条状态事件 `pending→running→succeeded`、幂等命中返回同一 task、画布 8 节点 5 连线、`assets` 8 行、`trace_spans` 2 条
+- **修复**：`queue.ts` TS5076 括号；`@xyflow/react` v13 类型声明与导出不一致 → 回退 v12.12.1（与参考项目同版）；`CanvasNodeData` 补索引签名并在 `typecheck` 前先 build `@vbuddy/shared`；`pnpm 10` 忽略 `@ffmpeg-installer/darwin-x64` 构建脚本属无害提示（二进制随包发布且带 libx264）
+- **commit / tag**：`13606cb` / `09d4680` / `e722245` / `57d9cbc`（+ docs），tag `c7-p2`
+- **遗留**：API/Worker/Web 由本机 `scripts/run.sh` 前台启动（未并入 compose）；下一步 C8 / P3 补 S6 trace 面板与 S7a/S7c 稳定性验证
+
 ### C6 · 2026-12-23 21:30 · P1 Agent 主链路
 - **状态**：✅ 完成
 - **产出**：Fastify REST（projects/sessions/messages/assets/traces）、SSE Hub、LangGraph `StateGraph`（plan→tool_call→summarize→respond）+ PostgresSaver、5 个创作工具与离线规划器、`commitNodeAsset` 事务写资产版本 + 画布
@@ -80,11 +88,11 @@
 
 ## 3. 当前状态与下一步
 
-**当前 checkpoint**：C6 ✅（P1 Agent 主链路已构建并冒烟通过）
+**当前 checkpoint**：C7 ✅（P2 画布与生成已完成并端到端冒烟通过）
 
 **已确认**：画布深度=先做 5 类节点+对话改画布（后续扩展批量生成/版本快照对比）；S7=纳入必过；核心用户流程 S1~S6 已认可。
 
-**下一步**：进入 C7 / P2（Next.js 三栏工作台 + React Flow 5 类节点 + SKIP LOCKED Worker + Mock Image/Video Provider），以 S4/S5 关键帧与视频自动生成、画布更新为完成标志。
+**下一步**：进入 C8 / P3（补齐 S6 `trace_spans` 面板、S7a 失败重试与 S7c 崩溃恢复验证、并发压测），完成后进入 C9 / P4 交付包装。
 
 ---
 
@@ -94,7 +102,7 @@
 |---|---|---|---|
 | C5 | P0 规格与底座 | 一键启动 + `pnpm db:migrate` 通过 | ✅ 完成 |
 | C6 | P1 Agent 主链路 | S1/S2/S3 流式 + 工具调用 + checkpoint 落库 | ✅ 完成 |
-| C7 | P2 画布与生成 | S4/S5 关键帧与视频自动生成、画布更新 | ⏳ 未开始 |
+| C7 | P2 画布与生成 | S4/S5 关键帧与视频自动生成、画布更新 | ✅ 完成 |
 | C8 | P3 稳定性与可观测 | S6 trace + S7 重试/幂等/恢复 | ⏳ 未开始 |
 | C9 | P4 收尾包装 | 录屏 + README + 演示脚本 | ⏳ 未开始 |
 

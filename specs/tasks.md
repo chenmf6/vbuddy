@@ -18,11 +18,11 @@
 - [x] 覆盖 S1、S2、S3（已冒烟验证）
 
 ## P2 · 画布与生成（C7）
-- [ ] Next.js App Router 三栏工作台
-- [ ] React Flow 5 类节点 + `canvas.patch` 增量更新
-- [ ] Worker（SKIP LOCKED）+ Mock Image / Video Provider
-- [ ] 资产版本快照与文件卷落盘
-- [ ] 覆盖 S4、S5
+- [x] Next.js App Router 三栏工作台
+- [x] React Flow 5 类节点 + `canvas.patch` 增量更新
+- [x] Worker（SKIP LOCKED）+ Mock Image / Video Provider
+- [x] 资产版本快照与文件卷落盘
+- [x] 覆盖 S4、S5（端到端冒烟通过，含 S7b 幂等）
 
 ## P3 · 稳定性与可观测（C8）
 - [ ] 幂等键 + 指数退避重试 + 心跳超时回收（S7）
