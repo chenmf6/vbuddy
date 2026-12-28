@@ -1,9 +1,11 @@
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { promisify } from "node:util";
-import { API_BASE, STORAGE_DIR } from "./db.js";
+import { API_BASE } from "./db.js";
+import { storeAsset, type StoredObject } from "./storage.js";
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -47,12 +49,15 @@ const PALETTES = [
   ["#0c1518", "#70e1c8", "#4f7bff", "#f3bf6a"],
 ];
 
-async function saveFile(projectId: string, filename: string, data: string | Buffer): Promise<ProviderResult> {
-  const dir = join(STORAGE_DIR, projectId);
-  await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, filename), data);
-  const bytes = typeof data === "string" ? Buffer.byteLength(data) : data.length;
-  return { uri: `/files/${projectId}/${filename}`, filename, bytes, provider: "mock" };
+function toProviderResult(obj: StoredObject): ProviderResult {
+  return {
+    uri: obj.uri.startsWith("http://") || obj.uri.startsWith("https://")
+      ? obj.uri
+      : `${API_BASE}${obj.uri}`,
+    filename: obj.filename,
+    bytes: obj.bytes,
+    provider: obj.provider,
+  };
 }
 
 /** Mock 生图：SVG 占位关键帧（借鉴 selfcanvas mockGenerationAdapter，落盘替代 data URL） */
@@ -80,14 +85,15 @@ async function mockImage(job: ProviderJob): Promise<ProviderResult> {
   // 轻微延时，让 SSE 状态流转在 UI 可见；压测时可用 MOCK_PROVIDER_DELAY_MS 模拟长任务
   const delayMs = Number(process.env.MOCK_PROVIDER_DELAY_MS || 600);
   await new Promise((r) => setTimeout(r, delayMs));
-  return saveFile(job.project_id, `${job.id}.svg`, svg);
+  return toProviderResult(
+    await storeAsset(job.project_id, `${job.id}.svg`, svg, "image/svg+xml", "mock")
+  );
 }
 
 /** Mock 生视频：ffmpeg 合成 3 秒可播放 MP4（免 key，真实文件落盘） */
 async function mockVideo(job: ProviderJob): Promise<ProviderResult> {
   const filename = `${job.id}.mp4`;
-  const outPath = join(STORAGE_DIR, job.project_id, filename);
-  await mkdir(join(STORAGE_DIR, job.project_id), { recursive: true });
+  const tmpPath = join(tmpdir(), filename);
 
   const baseArgs = [
     "-y",
@@ -98,12 +104,19 @@ async function mockVideo(job: ProviderJob): Promise<ProviderResult> {
     "-an",
   ];
   try {
-    await execFileAsync(ffmpegBin, [...baseArgs, "-c:v", "libx264", outPath], { timeout: 60_000 });
-  } catch {
-    // 个别 ffmpeg 构建无 libx264，回退 mpeg4
-    await execFileAsync(ffmpegBin, [...baseArgs, "-c:v", "mpeg4", outPath], { timeout: 60_000 });
+    try {
+      await execFileAsync(ffmpegBin, [...baseArgs, "-c:v", "libx264", tmpPath], { timeout: 60_000 });
+    } catch {
+      // 个别 ffmpeg 构建无 libx264，回退 mpeg4
+      await execFileAsync(ffmpegBin, [...baseArgs, "-c:v", "mpeg4", tmpPath], { timeout: 60_000 });
+    }
+    const data = await readFile(tmpPath);
+    return toProviderResult(
+      await storeAsset(job.project_id, filename, data, "video/mp4", "mock-ffmpeg")
+    );
+  } finally {
+    await rm(tmpPath, { force: true }).catch(() => {});
   }
-  return { uri: `/files/${job.project_id}/${filename}`, filename, bytes: 0, provider: "mock-ffmpeg" };
 }
 
 function hashString(s: string): number {
@@ -117,6 +130,5 @@ export async function runProvider(job: ProviderJob): Promise<ProviderResult> {
   if (process.env.MOCK_FAIL_FIRST === "1" && job.attempt <= 1) {
     throw new Error("mock provider: simulated first-attempt failure");
   }
-  const result = job.type === "image" ? await mockImage(job) : await mockVideo(job);
-  return { ...result, uri: `${API_BASE}${result.uri}` };
+  return job.type === "image" ? await mockImage(job) : await mockVideo(job);
 }
