@@ -26,10 +26,22 @@ function loadEnv() {
 
 loadEnv();
 
-// Hyperdrive binding 优先于普通 env（Cloudflare Workers 运行时注入）
-const hyperdriveUrl = (
-  globalThis as typeof globalThis & { HYPERDRIVE?: { connectionString?: string } }
-).HYPERDRIVE?.connectionString;
+// DATABASE_URL 用于本地 / Fastify / Worker 容器的全局 pool；Cloudflare Workers 请求内
+// 改由 cfHyperdriveUrl() 惰性读取 Hyperdrive 连接串并新建 pg.Client（见文件下方）。
+// OpenNext Cloudflare 经 AsyncLocalStorage 暴露 binding 于 Symbol.for("__cloudflare-context__").env，
+// 原生 Worker 则直接挂 globalThis.HYPERDRIVE；二者在模块顶层都读不到，仅请求内有效。
+type HyperdriveBinding = { connectionString?: string };
+const cfContext = (
+  globalThis as unknown as Record<
+    symbol,
+    { env?: { HYPERDRIVE?: HyperdriveBinding } } | undefined
+  >
+)[Symbol.for("__cloudflare-context__")];
+const hyperdriveUrl =
+  cfContext?.env?.HYPERDRIVE?.connectionString ||
+  (
+    globalThis as typeof globalThis & { HYPERDRIVE?: HyperdriveBinding }
+  ).HYPERDRIVE?.connectionString;
 
 export const DATABASE_URL =
   hyperdriveUrl ||
@@ -53,17 +65,61 @@ export const SUPABASE_STORAGE_BUCKET = process.env.SUPABASE_STORAGE_BUCKET || "v
 
 export const pool = new pg.Pool({ connectionString: DATABASE_URL, ssl, max: poolMax });
 
+// OpenNext Cloudflare 用 AsyncLocalStorage 注入 context，仅请求内可读；
+// 必须在 query/withTransaction 调用时惰性读取 Hyperdrive 连接串，模块顶层求值恒为 undefined。
+// 命中时每请求新建 pg.Client（Hyperdrive 负责底层源库连接池），不跨请求复用 driver 级 pool。
+function cfHyperdriveUrl(): string | undefined {
+  const ctx = (
+    globalThis as unknown as Record<
+      symbol,
+      { env?: { HYPERDRIVE?: HyperdriveBinding } } | undefined
+    >
+  )[Symbol.for("__cloudflare-context__")];
+  return (
+    ctx?.env?.HYPERDRIVE?.connectionString ||
+    (globalThis as typeof globalThis & { HYPERDRIVE?: HyperdriveBinding }).HYPERDRIVE
+      ?.connectionString
+  );
+}
+
 export async function query<T extends pg.QueryResultRow = pg.QueryResultRow>(
   text: string,
   params: unknown[] = []
 ): Promise<T[]> {
+  const hurl = cfHyperdriveUrl();
+  if (hurl) {
+    const client = new pg.Client({ connectionString: hurl });
+    await client.connect();
+    try {
+      const res = await client.query<T>(text, params);
+      return res.rows;
+    } finally {
+      await client.end();
+    }
+  }
   const res = await pool.query<T>(text, params);
   return res.rows;
 }
 
 export async function withTransaction<T>(
-  fn: (client: pg.PoolClient) => Promise<T>
+  fn: (client: pg.Client) => Promise<T>
 ): Promise<T> {
+  const hurl = cfHyperdriveUrl();
+  if (hurl) {
+    const client = new pg.Client({ connectionString: hurl });
+    await client.connect();
+    try {
+      await client.query("BEGIN");
+      const out = await fn(client);
+      await client.query("COMMIT");
+      return out;
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    } finally {
+      await client.end();
+    }
+  }
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

@@ -66,15 +66,25 @@ vbuddy/
 ├─ AGENT.md / README.md  # 协作约定 / 仓库门面
 ├─ docs/                 # 本目录：架构、验收、进度
 ├─ specs/                # OpenSpec 风格 spec / design / tasks
-├─ db/migrations/        # SQL 迁移
-├─ scripts/              # migrate.mjs / dev.mjs / smoke-p3.mjs
+├─ db/
+│  ├─ migrations/        # 本地 / 云端通用 SQL 迁移（7 业务表）
+│  └─ supabase/          # Supabase Storage bucket + RLS 策略
+├─ scripts/              # migrate.mjs / dev.mjs / smoke-p3.mjs / deploy-cloud.sh
 ├─ .devcontainer/        # Codespaces / DevContainer 一键环境
 ├─ apps/
-│  ├─ web/               # Next.js App Router + React Flow
-│  ├─ server/            # Fastify API + LangGraph Agent + SSE Hub
-│  └─ worker/            # 独立任务消费进程 + Provider 实现
+│  ├─ web/               # Next.js App Router + React Flow + /api Route Handlers
+│  │                     #   + wrangler.jsonc / open-next.config.ts (Cloudflare Workers)
+│  ├─ server/            # 传输无关 API 内核(handlers) + LangGraph Agent + SSE Hub + Fastify 薄入口
+│  └─ worker/            # 独立任务消费进程 + Provider + 存储适配 + Dockerfile
 ├─ packages/
 │  └─ shared/            # 前后端共享类型与 ServerEvent 协议
-├─ docker-compose.yml
-└─ .env.example
+├─ docker-compose.yml          # 本地 PG
+├─ docker-compose.worker.yml   # 常驻 Worker + ffmpeg 容器
+├─ .env.example / .env.cloud.example
+└─ .nvmrc
 ```
+
+## 5. 双运行时部署形态
+
+- **本地 / DevContainer**：`pnpm dev` 起 Fastify(4000) + Worker + Web(3000)；Web 的 `/api/*` 与 Fastify 共用 `apps/server/src/handlers.ts` 同一业务内核，端行为一致。
+- **云端**：CF Workers（`@opennextjs/cloudflare`）承载 Next Web + `/api` Route Handlers + SSE（Web `ReadableStream`），经 Hyperdrive 连 Supabase Session Pooler；常驻 Node 宿主跑 Worker + ffmpeg，产物上传 Supabase Storage 并回调 `/internal/task-event` 触发 SSE 广播。`STORAGE_BACKEND`、`DATABASE_URL`、`API_BASE` 三个开关切换形态，无业务代码分叉。

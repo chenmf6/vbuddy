@@ -1,5 +1,5 @@
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE || "http://localhost:4000";
+// 默认同源 /api/*：调用点 path 不带 /api 前缀（兼容 Fastify 直连），基址补齐 /api 命中 Next Route Handlers
+export const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "/api";
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -8,7 +8,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     cache: "no-store",
   });
   if (!res.ok) {
-    throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
+    // 只抛简短状态码，避免把 404/500 的 HTML 错误页整段铺到界面上
+    throw new Error(`请求失败 (${res.status})`);
   }
   return (await res.json()) as T;
 }

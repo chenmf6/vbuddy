@@ -2,11 +2,18 @@
   "name": "@vbuddy/web",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "scripts": {
     "dev": "next dev -p ${WEB_PORT:-3000}",
     "build": "next build",
     "start": "next start -p ${WEB_PORT:-3000}",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:cf": "pnpm --filter @vbuddy/shared build && pnpm --filter @vbuddy/server build && opennextjs-cloudflare build",
+    "preview:cf": "pnpm --filter @vbuddy/shared build && pnpm --filter @vbuddy/server build && opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy:cf": "pnpm --filter @vbuddy/shared build && pnpm --filter @vbuddy/server build && opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
     "@vbuddy/server": "workspace:*",
@@ -17,9 +24,11 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "wrangler": "^4.177.0"
   }
 }

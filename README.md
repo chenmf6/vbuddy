@@ -27,7 +27,7 @@ pnpm dev                     # 同时起 API(4000) + Worker + Web(3000)
 
 仓库自带 `.devcontainer/`：打开 GitHub Codespaces，或用 VS Code Dev Containers 打开本目录，容器创建时自动执行 `post-create.sh`（install + migrate + typecheck + build），启动时执行 `start-dev.sh`（后台拉起 API + Worker + Web），转发 3000 端口即可访问。
 
-前端默认走 Next.js 同源 `/api` 代理（`NEXT_PUBLIC_API_BASE=/api`），因此 Codespaces 转发域名下无需额外配置 CORS 或端口映射。
+API 已合并进 Next Route Handlers（同源 `/api`，`NEXT_PUBLIC_API_BASE=/api`），因此 Codespaces 转发域名下无需额外配置 CORS 或端口映射；本地 Fastify(4000) 仍保留作为独立 API / 隔离验收入口。
 
 ---
 
@@ -143,11 +143,15 @@ vbuddy/
 |---|---|---|
 | `DATABASE_URL` | `postgres://vbuddy:vbuddy@localhost:5432/vbuddy` | PostgreSQL 连接串（容器内指向 `postgres:5432`） |
 | `API_PORT` / `WEB_PORT` | 4000 / 3000 | 服务端口 |
-| `NEXT_PUBLIC_API_BASE` | `/api` | 前端 API 前缀；直连模式可设 `http://localhost:4000` |
-| `API_INTERNAL` | `http://127.0.0.1:4000` | Next.js `/api` 同源代理的目标地址 |
+| `NEXT_PUBLIC_API_BASE` | `/api` | 前端 API 前缀；直连 Fastify 可设 `http://localhost:4000` |
+| `API_BASE` | `http://localhost:4000` | Worker 回调 `/internal/task-event` 的地址；云端设为 CF Worker 域名 |
+| `STORAGE_BACKEND` | `local` | `local` 写 `storage/assets/`；`supabase` 上传 Supabase Storage |
 | `MOCK_FAIL_FIRST` | 0 | 设为 1 让首个生成任务失败一次，用于验证 S7a 重试 |
-| `MOCK_DELAY_MS` | 0 | Mock Provider 延时（毫秒），用于并发压测 |
+| `MOCK_PROVIDER_DELAY_MS` | 600 | 生图延时（毫秒），用于 SSE 可见性与并发压测 |
 | `WORKER_POLL_MS` | 500 | Worker 轮询间隔 |
+| `PGSSL` / `PG_POOL_MAX` | 自动 / 5~10 | 托管 PG 自动启用 SSL 并收敛连接池 |
+
+云端专用变量（`SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEY`、`SUPABASE_STORAGE_BUCKET`、`HYPERDRIVE`）见 `.env.cloud.example` 与 `scripts/deploy-cloud.sh`。
 
 ---
 

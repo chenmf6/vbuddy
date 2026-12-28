@@ -2,32 +2,41 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type ProjectRecord } from "@/lib/api";
 
 export default function HomePage() {
   const router = useRouter();
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
-  const [error, setError] = useState("");
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [actionError, setActionError] = useState("");
   const [creating, setCreating] = useState(false);
 
-  useEffect(() => {
+  const loadProjects = useCallback(() => {
+    setLoadState("loading");
     api<ProjectRecord[]>("/projects")
-      .then(setProjects)
-      .catch((e) => setError(String(e)));
+      .then((list) => {
+        setProjects(list);
+        setLoadState("ready");
+      })
+      .catch(() => setLoadState("error"));
   }, []);
+
+  useEffect(() => {
+    loadProjects();
+  }, [loadProjects]);
 
   async function createProject() {
     setCreating(true);
-    setError("");
+    setActionError("");
     try {
       const res = await api<{ project: ProjectRecord }>("/projects", {
         method: "POST",
         body: JSON.stringify({ title: `动画项目 ${projects.length + 1}` }),
       });
       router.push(`/project/${res.project.id}`);
-    } catch (e) {
-      setError(String(e));
+    } catch {
+      setActionError("创建项目失败，请重试。");
       setCreating(false);
     }
   }
@@ -46,7 +55,13 @@ export default function HomePage() {
             {creating ? "创建中…" : "+ New Project"}
           </button>
         </div>
-        {error && <p style={{ color: "#b91c1c" }}>{error}</p>}
+        {actionError && <p style={{ color: "#b91c1c" }}>{actionError}</p>}
+        {loadState === "error" && (
+          <div style={{ color: "#b91c1c", display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+            <span>加载项目失败，请重试。</span>
+            <button className="btn" onClick={loadProjects}>重试</button>
+          </div>
+        )}
         <div className="project-grid">
           {projects.map((p) => (
             <Link key={p.id} href={`/project/${p.id}`} className="project-card">
@@ -56,7 +71,10 @@ export default function HomePage() {
               </div>
             </Link>
           ))}
-          {!error && projects.length === 0 && (
+          {loadState === "loading" && (
+            <div style={{ color: "var(--muted)" }}>加载中…</div>
+          )}
+          {loadState === "ready" && projects.length === 0 && (
             <div style={{ color: "var(--muted)" }}>还没有项目，点上方按钮创建。</div>
           )}
         </div>

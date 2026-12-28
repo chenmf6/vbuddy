@@ -19,13 +19,22 @@
 | 模型层 | Provider Registry + Mock Provider（免 key 可跑） |
 | 可观测 | 自研 `trace_spans`；不做 Langfuse、不做评测集 / Prompt 优化 |
 | 工程规范 | OpenSpec 风格 `specs/` |
-| 运行环境 | Docker Compose（PG + API + Worker） |
+| 运行环境 | Docker Compose（PG + API + Worker）；云端为 Supabase + Cloudflare Workers + 常驻 Node Worker |
+| 产物存储 | 可插拔：`local` 文件卷 / `supabase` public Storage bucket（publishable key + RLS） |
+| API 入口 | 传输无关 `handlers.ts` 内核；Fastify(本地) 与 Next Route Handlers(CF Workers) 共用 |
 | 画布深度 | 先做 5 类节点 + 对话改画布；批量生成 / 版本快照对比后续扩展 |
 | S7 可靠性验收 | 纳入必过（失败重试 / 幂等 / 崩溃恢复） |
 
 ---
 
 ## 2. Checkpoint 日志（append-only）
+
+### C10 · 2026-12-28 14:30 · 云端部署形态（Supabase + Cloudflare Workers）
+- **状态**：✅ 代码就绪（Local 编译与 Next 传输层冒烟通过；线上联调需用户 Supabase / Cloudflare 账号）
+- **产出**：抽出传输无关 `apps/server/src/handlers.ts` 内核，Fastify 与 `apps/web/app/api/[...path]/route.ts` 共用；`events.ts` 抽象 `SseSink`，新增 Web `ReadableStream` 适配；移除 Next `/api` rewrite；`db.ts` 支持 Hyperdrive/DATABASE_URL、托管 PG 自动 SSL 与连接池收敛；Worker `storage.ts` 可插拔本地卷 / Supabase Storage（零新依赖，publishable key + RLS），ffmpeg 产物落临时文件后上传；新增 `apps/web/wrangler.jsonc`、`open-next.config.ts`、`public/_headers`、`.nvmrc`、`apps/worker/Dockerfile`、`docker-compose.worker.yml`、`db/supabase/001_storage.sql`、`scripts/deploy-cloud.sh`、`.env.cloud.example`；README 增云端部署章节
+- **验证**：`pnpm typecheck && pnpm build` 全绿；独立端口 3011 Next 传输冒烟通过（404/400/405 分发、SSE `text/event-stream` + `: connected`）；`deploy-cloud.sh` 校验 Hyperdrive 占位；本地 Docker PG 当时未运行，S1~S7 线上 E2E 待服务启动后复验
+- **commit**：`36f810b`（内核+DB）/ `8899e78`（Worker 存储）/ 部署配置提交；checkpoint tag `c10-cloud`
+- **遗留**：用户需在自身终端 `pnpm install`（补 `@opennextjs/cloudflare` / `wrangler`）、填 Hyperdrive ID 与 Supabase 变量、启动常驻 Worker 宿主后完成线上验收
 
 ### C9 · 2026-12-24 16:52 · P4 门面与一键环境
 - **状态**：✅ 完成
@@ -109,11 +118,11 @@
 
 ## 3. 当前状态与下一步
 
-**当前 checkpoint**：C8 ✅（P3 稳定性与可观测已完成并隔离验收通过）
+**当前 checkpoint**：C10 ✅（云端部署形态代码就绪；线上联调待用户账号与服务启动）
 
 **已确认**：画布深度=先做 5 类节点+对话改画布（后续扩展批量生成/版本快照对比）；S7=纳入必过；核心用户流程 S1~S6 已认可。
 
-**下一步**：完成 C9 / P4 门面与一键环境（README + 架构图 + DevContainer + 端到端演示脚本）。
+**下一步**：用户终端启动 Docker 后复验本地 S1~S7 无回归；按 `.env.cloud.example` 与 `scripts/deploy-cloud.sh` 填 Supabase / Hyperdrive 完成线上部署与验收。
 
 ---
 
@@ -126,6 +135,7 @@
 | C7 | P2 画布与生成 | S4/S5 关键帧与视频自动生成、画布更新 | ✅ 完成 |
 | C8 | P3 稳定性与可观测 | S6 trace + S7 重试/幂等/恢复 | ✅ 完成 |
 | C9 | P4 门面与一键环境 | README + 架构图 + DevContainer + 演示脚本 | ✅ 完成 |
+| C10 | 云端部署形态 | Supabase + CF Workers + 常驻 Worker 配置与内核合并 | ✅ 代码就绪 |
 
 ---
 
@@ -165,6 +175,7 @@
 | C7 · P2 | ① `feat(web): Next.js 三栏骨架` → ② `feat(canvas): React Flow 5 类节点` → ③ `feat(worker): SKIP LOCKED 队列 + Mock 生图` → ④ `feat(worker): Mock 生视频 + 状态推送` | `c7-p2` |
 | C8 · P3 | ① `feat(worker): 幂等 + 指数退避重试` → ② `feat(worker): 心跳超时回收` → ③ `feat(obs): trace_spans + 面板` | `c8-p3` |
 | C9 · P4 | ① `docs: README + 架构图` → ② `chore(devcontainer): Codespaces 配置` → ③ `docs: 演示脚本` | `c9-p4` |
+| C10 · Cloud | ① `refactor(cloud): 统一 API 内核 + 环境驱动 DB` → ② `feat(worker): 可插拔存储` → ③ `chore(cloud): wrangler / Dockerfile / 部署脚本` → ④ `docs: README 云端部署 + C10` | `c10-cloud` |
 
 ```bash
 pnpm typecheck && pnpm build   # 验证通过再提交

@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vbuddy",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-17",
+  // 关键：deploy 不清除 dashboard 配置的变量
+  "keep_vars": true,
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "vbuddy"
+    }
+  ],
+  // 部署前替换为你的 Hyperdrive ID：
+  // npx wrangler hyperdrive create vbuddy-db --connection-string="<Supabase Session Pooler URL>"
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "75d225d30dc94659aabaeb3cc8a0c176"
+    }
+  ],
+  "vars": {
+    // 云端固定开关：跳过 .env 读取，产物走 Supabase Storage
+    "VBUDDY_RUNTIME": "cloudflare",
+    "STORAGE_BACKEND": "supabase",
+    // 演示库公开 bucket 名，与 db/supabase/001_storage.sql 一致
+    "SUPABASE_STORAGE_BUCKET": "vbuddy-assets"
+  }
+}

@@ -1,3 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# wrangler 4 / esbuild 的 postinstall 需要执行
+onlyBuiltDependencies:
+  - esbuild
+  - workerd

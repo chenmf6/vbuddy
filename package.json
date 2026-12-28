@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "packageManager": "pnpm@10.28.1",
+  "engines": {
+    "node": ">=22.14.0"
+  },
   "scripts": {
     "db:migrate": "node scripts/migrate.mjs",
     "typecheck": "pnpm --filter @vbuddy/shared build && pnpm --filter @vbuddy/server build && pnpm -r typecheck",
