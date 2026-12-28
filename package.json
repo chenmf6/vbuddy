@@ -5,7 +5,7 @@
   "packageManager": "pnpm@10.28.1",
   "scripts": {
     "db:migrate": "node scripts/migrate.mjs",
-    "typecheck": "pnpm --filter @vbuddy/shared build && pnpm -r typecheck",
+    "typecheck": "pnpm --filter @vbuddy/shared build && pnpm --filter @vbuddy/server build && pnpm -r typecheck",
     "build": "pnpm -r build",
     "dev": "pnpm --filter @vbuddy/server build && pnpm --filter @vbuddy/worker build && node scripts/dev.mjs"
   },

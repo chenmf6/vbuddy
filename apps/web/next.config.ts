@@ -2,14 +2,12 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // 同源代理到 Fastify API：本地与 Codespaces/DevContainer 均无需关心转发域名与 CORS
-  async rewrites() {
-    return [
-      {
-        source: "/api/:path*",
-        destination: `${process.env.API_INTERNAL ?? "http://127.0.0.1:4000"}/:path*`,
-      },
-    ];
+  // API 已合并进 Next Route Handlers（/api/*），本地与 Cloudflare Workers 均同源直连，无需 rewrite
+  turbopack: {
+    // @langchain/core -> langsmith 含 optional import("ws")，Workers 无 ws，走 stub 回退 HTTP
+    resolveAlias: {
+      ws: "./lib/ws-stub.ts",
+    },
   },
 };
 

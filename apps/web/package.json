@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@vbuddy/server": "workspace:*",
     "@vbuddy/shared": "workspace:*",
     "@xyflow/react": "^12.12.1",
     "next": "^16.5.3",
