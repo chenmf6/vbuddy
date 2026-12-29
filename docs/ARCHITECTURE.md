@@ -87,4 +87,6 @@ vbuddy/
 ## 5. 双运行时部署形态
 
 - **本地 / DevContainer**：`pnpm dev` 起 Fastify(4000) + Worker + Web(3000)；Web 的 `/api/*` 与 Fastify 共用 `apps/server/src/handlers.ts` 同一业务内核，端行为一致。
-- **云端**：CF Workers（`@opennextjs/cloudflare`）承载 Next Web + `/api` Route Handlers + SSE（Web `ReadableStream`），经 Hyperdrive 连 Supabase Session Pooler；常驻 Node 宿主跑 Worker + ffmpeg，产物上传 Supabase Storage 并回调 `/internal/task-event` 触发 SSE 广播。`STORAGE_BACKEND`、`DATABASE_URL`、`API_BASE` 三个开关切换形态，无业务代码分叉。
+- **云端（ADR-001 收敛形态，落地规格见 `DEPLOYMENT_DESIGN.md`）**：CF Workers（`runtime="nodejs"` + `@opennextjs/cloudflare`）承载 Next Web + `/api` Route Handlers + **请求内 SSE**（Agent 在该请求生命周期内跑完，消解 isolate 回收与跨实例订阅失效；收尾写操作用 `waitUntil`，刷新后进度用 Supabase Realtime 兜底）；`db.ts` 在调用时惰性读 Hyperdrive 连接串，每请求新建 `pg.Client` / checkpointer `pg.Pool`，经 Hyperdrive 连 Supabase Session Pooler 5432；常驻 Node 宿主跑 Worker + ffmpeg，产物上传 Supabase Storage 并回调 `/internal/task-event`。`VBUDDY_RUNTIME`、`STORAGE_BACKEND`、`DATABASE_URL`、`API_BASE` 切换形态，无业务代码分叉。
+
+> 决策依据与验证门实测见 `adr/0001-cloudflare-deployment-architecture.md`；C10 已落地每请求数据库连接，请求内 SSE / Checkpointer 注入 / Realtime 兜底为 ADR §7 实施清单。

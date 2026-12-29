@@ -18,6 +18,7 @@
 - `docs/ACCEPTANCE.md` — 一键启动、启动判定、核心流程 S1~S6/S7、完成定义
 - `docs/PROGRESS.md` — 决策总表、checkpoint 日志、当前进度、Git 提交纪律
 - `docs/adr/0001-cloudflare-deployment-architecture.md` — Cloudflare 线上部署运行时架构决策与三项验证门实测结果
+- `docs/DEPLOYMENT_DESIGN.md` — 云端部署落地规格（拓扑、API/SSE 契约、数据库连接与 Checkpointer、异步任务、配置与验证基线）
 
 ---
 
