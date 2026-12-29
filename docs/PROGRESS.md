@@ -24,6 +24,7 @@
 | API 入口 | 传输无关 `handlers.ts` 内核；Fastify(本地) 与 Next Route Handlers(CF Workers) 共用 |
 | 画布深度 | 先做 5 类节点 + 对话改画布；批量生成 / 版本快照对比后续扩展 |
 | S7 可靠性验收 | 纳入必过（失败重试 / 幂等 / 崩溃恢复） |
+| 云端架构 ADR | `docs/adr/0001-cloudflare-deployment-architecture.md` Accepted：请求内 `nodejs` SSE + 每请求 Hyperdrive 连接 / PostgresSaver + 外置常驻 Worker 容器 |
 
 ---
 
