@@ -68,7 +68,7 @@ export const pool = new pg.Pool({ connectionString: DATABASE_URL, ssl, max: pool
 // OpenNext Cloudflare 用 AsyncLocalStorage 注入 context，仅请求内可读；
 // 必须在 query/withTransaction 调用时惰性读取 Hyperdrive 连接串，模块顶层求值恒为 undefined。
 // 命中时每请求新建 pg.Client（Hyperdrive 负责底层源库连接池），不跨请求复用 driver 级 pool。
-function cfHyperdriveUrl(): string | undefined {
+export function cfHyperdriveUrl(): string | undefined {
   const ctx = (
     globalThis as unknown as Record<
       symbol,

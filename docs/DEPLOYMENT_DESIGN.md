@@ -59,23 +59,12 @@
 - 命中 Hyperdrive 时：`new pg.Client({ connectionString: hurl })` → `connect()` → 执行 → `finally end()`；底层连接池由 Hyperdrive 维护
 - 未命中（本地 Fastify / 常驻容器）：走模块级 `pool`，托管 PG 自动 `ssl: { rejectUnauthorized: false }`
 
-### 3.2 Checkpointer 注入（待实施）
+### 3.2 Checkpointer 注入（已落地）
 
-`apps/server/src/agent/graph.ts` 当前 `getCheckpointer()` 仍用 `PostgresSaver.fromConnString(DATABASE_URL)` 单例模块级 pool，在 Workers 上会复现 500/200 交替。按 V3 实测结论改造：
+`apps/server/src/agent/graph.ts` 的 `getCheckpointer()` 返回 `CheckpointerHandle { saver, close }`：
 
-```ts
-// 目标：按请求注入 Hyperdrive pool，请求结束 end()
-export async function getCheckpointer(): Promise<PostgresSaver> {
-  const hurl = cfHyperdriveUrl(); // 从 db.ts 导出
-  const pool = hurl
-    ? new pg.Pool({ connectionString: hurl })
-    : sharedLocalPool;
-  const saver = new PostgresSaver(pool);
-  await saver.setup();
-  return saver;
-}
-```
-
+- 命中 Hyperdrive（Cloudflare Workers）：每请求 `new pg.Pool({ connectionString: cfHyperdriveUrl() })` → `new PostgresSaver(pool)` → `await saver.setup()`；`runAgent()` 在 `finally` 中 `await close()` 释放该请求专属 pool；构造失败时先 `end()` 再抛错
+- 未命中（本地 Fastify / 常驻容器）：复用模块级单例 `PostgresSaver.fromConnString(DATABASE_URL)` 与共享 `pool`，`close()` 为空操作，零回归
 - 不引入 `@neondatabase/serverless` / Drizzle adapter，不降级到 `MemorySaver` 或 DO SQLite（V3 已证伪该必要性）
 - V3 实测：`setup 549ms / put 261ms / get 267ms / 总 1077ms`，写后读回 checkpoint `v=1`；`hyperdrive.inRequest=true`，host `…workers.alt:5432`
 - 迁移注意：`db/supabase/001_storage.sql` 不含 `alter table storage.objects ...`（Supabase 已内置 RLS，执行会报 `42501`）

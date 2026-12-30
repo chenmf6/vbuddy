@@ -1,7 +1,8 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { PostgresSaver } from "@langchain/langgraph-checkpoint-postgres";
+import pg from "pg";
 import type { ServerEvent } from "@vbuddy/shared";
-import { DATABASE_URL, pool, query } from "../db.js";
+import { cfHyperdriveUrl, DATABASE_URL, pool, query } from "../db.js";
 import { planTurn } from "./planner.js";
 import { executeTool, type ToolCallSpec, type ToolResult } from "./tools.js";
 
@@ -21,16 +22,41 @@ export interface RunContext {
   parentSpanId?: string;
 }
 
-let checkpointerPromise: Promise<PostgresSaver> | null = null;
-export async function getCheckpointer(): Promise<PostgresSaver> {
-  if (!checkpointerPromise) {
-    checkpointerPromise = (async () => {
+export interface CheckpointerHandle {
+  saver: PostgresSaver;
+  /** 释放本次请求专属的 pg.Pool；本地共享 pool 时为空操作 */
+  close: () => Promise<void>;
+}
+
+let localCheckpointerPromise: Promise<PostgresSaver> | null = null;
+
+/**
+ * 按请求获取 PostgresSaver：
+ * - Cloudflare Workers（命中 Hyperdrive）：每请求新建 pg.Pool + PostgresSaver，
+ *   由调用方在请求结束时 await close()；Workers 禁止跨请求持有 I/O，故不可复用模块级 pool。
+ * - 本地 / 常驻容器：复用模块级单例与共享 pool，close() 为空操作。
+ */
+export async function getCheckpointer(): Promise<CheckpointerHandle> {
+  const hurl = cfHyperdriveUrl();
+  if (hurl) {
+    const reqPool = new pg.Pool({ connectionString: hurl });
+    try {
+      const saver = new PostgresSaver(reqPool);
+      await saver.setup();
+      return { saver, close: () => reqPool.end() };
+    } catch (err) {
+      await reqPool.end();
+      throw err;
+    }
+  }
+  if (!localCheckpointerPromise) {
+    localCheckpointerPromise = (async () => {
       const saver = PostgresSaver.fromConnString(DATABASE_URL);
       await saver.setup();
       return saver;
     })();
   }
-  return checkpointerPromise;
+  return { saver: await localCheckpointerPromise, close: async () => {} };
 }
 
 async function emitTokens(
@@ -105,13 +131,18 @@ export function buildAgent(ctx: RunContext) {
   return workflow;
 }
 
-export async function runAgent(params: {
+export interface RunAgentParams {
   projectId: string;
   sessionId: string;
   userText: string;
   traceId: string;
   emit: (event: ServerEvent) => void;
-}): Promise<void> {
+}
+
+async function runAgentWithCheckpointer(
+  params: RunAgentParams,
+  checkpointer: PostgresSaver
+): Promise<void> {
   const started = Date.now();
   const toolCalls: Array<{ name: string; args: Record<string, unknown> }> = [];
   const ctx: RunContext = {
@@ -123,7 +154,6 @@ export async function runAgent(params: {
       params.emit(event);
     },
   };
-  const checkpointer = await getCheckpointer();
   const graph = buildAgent(ctx).compile({ checkpointer });
 
   // 持久化用户消息（含待调用工具占位）
@@ -181,6 +211,16 @@ export async function runAgent(params: {
      VALUES ($1, 'assistant', $2, $3::jsonb, $4)`,
     [params.sessionId, reply, JSON.stringify(toolCalls), params.traceId]
   );
+}
+
+/** 请求级入口：获取专属 checkpointer，执行完成后按请求释放 pg.Pool */
+export async function runAgent(params: RunAgentParams): Promise<void> {
+  const { saver, close } = await getCheckpointer();
+  try {
+    await runAgentWithCheckpointer(params, saver);
+  } finally {
+    await close();
+  }
 }
 
 export async function closePool(): Promise<void> {
