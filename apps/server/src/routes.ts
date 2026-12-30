@@ -30,6 +30,22 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
           return await new Promise<never>(() => {});
         }
         const result = await handleApi(req.method, req.url, req.body);
+        if (result.stream) {
+          reply.hijack();
+          reply.raw.writeHead(result.status, result.headers ?? {});
+          const reader = result.stream.getReader();
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!reply.raw.writableEnded) reply.raw.write(value);
+            }
+          } finally {
+            reader.releaseLock();
+            if (!reply.raw.writableEnded) reply.raw.end();
+          }
+          return;
+        }
         return reply
           .code(result.status)
           .headers(result.headers ?? {})

@@ -32,6 +32,12 @@ async function dispatch(
 
   const body = withBody ? await req.text() : undefined;
   const result = await handleApi(method, path, body);
+  if (result.stream) {
+    return new Response(result.stream, {
+      status: result.status,
+      headers: result.headers,
+    });
+  }
   const headers: Record<string, string> = {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",

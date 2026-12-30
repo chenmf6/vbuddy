@@ -6,14 +6,68 @@ import {
   query,
   withTransaction,
 } from "./db.js";
-import { publish } from "./events.js";
-import { runAgent } from "./agent/graph.js";
+import { formatSseEvent, publish, SSE_HEADERS } from "./events.js";
+import { runAgent, type RunAgentParams } from "./agent/graph.js";
 import type { AssetRow, ProjectRow } from "./canvas.js";
 
 export interface ApiResult {
   status: number;
   body: unknown;
   headers?: Record<string, string>;
+  /** 请求内 SSE 流；存在时传输层直接输出该流而非序列化 body */
+  stream?: ReadableStream<Uint8Array>;
+}
+
+/** 请求内流式执行 Agent：emit 直推该 SSE 流，响应返回与 Agent 生命周期绑定 */
+function createChatStream(
+  params: Omit<RunAgentParams, "emit">
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  let emittedError = false;
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (chunk: string) => {
+        if (cancelled) return;
+        try {
+          controller.enqueue(encoder.encode(chunk));
+        } catch {
+          cancelled = true;
+        }
+      };
+      send(": connected\n\n");
+      try {
+        await runAgent({
+          ...params,
+          emit: (event) => {
+            if (event.type === "error") emittedError = true;
+            send(formatSseEvent(event));
+          },
+        });
+      } catch (e) {
+        if (!emittedError) {
+          send(
+            formatSseEvent({
+              type: "error",
+              traceId: params.traceId,
+              message: e instanceof Error ? e.message : String(e),
+            })
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          try {
+            controller.close();
+          } catch {
+            // 客户端已断开
+          }
+        }
+      }
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
 }
 
 interface TaskRow {
@@ -191,20 +245,17 @@ export async function handleApi(
     if (!session) return err(404, "session not found");
 
     const traceId = uuid();
-    void runAgent({
-      projectId: session.project_id,
-      sessionId: session.id,
-      userText: text,
-      traceId,
-      emit: (event) => publish(session.project_id, event),
-    }).catch((e) => {
-      publish(session.project_id, {
-        type: "error",
+    return {
+      status: 200,
+      body: null,
+      headers: SSE_HEADERS,
+      stream: createChatStream({
+        projectId: session.project_id,
+        sessionId: session.id,
+        userText: text,
         traceId,
-        message: e instanceof Error ? e.message : String(e),
-      });
-    });
-    return ok({ traceId, accepted: true });
+      }),
+    };
   }
 
   // POST /projects/:id/generate（事务内幂等入队）

@@ -30,20 +30,21 @@
 | 路由 | 方法 | 承载 |
 |---|---|---|
 | `/api/projects` 等 CRUD | GET / POST / PATCH | Cloudflare Workers → `handleApi` |
-| `/api/projects/:id/events` | GET | SSE 订阅（当前为 `subscribeWeb` 内存 Map） |
-| `/api/sessions/:id/chat` | POST | Agent 对话入口 |
+| `/api/projects/:id/events` | GET | 跨请求 SSE 订阅（内存 Map，仅承载 `task.status`） |
+| `/api/sessions/:id/chat` | POST | 请求内 SSE 流，Agent 在流生命周期内执行并逐块推送 |
 | `/api/generate` | POST | 建 `generation_tasks` + `status=pending`，返回 `202 + taskId` |
 | `/internal/task-event` | POST | 常驻容器回调，推送任务进度 |
 
-### 2.2 现状与目标
+### 2.2 实施状态（D1 已落地）
 
-| 点 | C10 现状 | ADR-001 目标（待实施） |
-|---|---|---|
-| chat 执行 | `handlers.ts:194` `void runAgent(...)` → Workers 响应返回后 isolate 冻结，Agent 被丢弃（G1） | 返回 `ReadableStream`，Agent 在请求生命周期内执行并逐块推送，结束关流 |
-| SSE 广播 | `events.ts:10` 模块级 `subscribers` Map → 跨 isolate 不通（G2） | 请求内直推；不引入内存订阅表；删去 `subscribers` Map |
-| 收尾写操作 | 无 | 流关闭后仍需落库的写操作用 `ctx.waitUntil()` |
-| 刷新后进度 | 无 | Supabase Realtime 订阅 `generation_tasks` / `task_events` 变更兜底 |
-| 客户端断连 | 无处理 | Agent 中断，任务表写 `status='interrupted'` 便于复现 |
+| 点 | 实现 |
+|---|---|
+| chat 执行（G1） | `handlers.ts` `createChatStream()` 返回 `ReadableStream`，`runAgent` 在该请求内 `await`，emit 直推流、结束关流；不再 `void runAgent` |
+| 主对话广播（G2） | chat 的 `token` / `tool_call` / `canvas.patch` / `error` 不再走内存 `subscribers` Map，由请求内 SSE 直推前端 `fetch` 读取器；G1/G2 对主对话消解 |
+| 任务状态通道 | `/projects/:id/events`（内存 Map）保留，仅承载跨请求的 `task.status`（`/generate` 与 `/internal/task-event`）；Realtime 兜底待实施 |
+| 传输适配 | Next `route.ts` 与 Fastify `routes.ts` 共用 `handleApi()` 返回的 `stream` 字段，本地与云端行为一致 |
+| 收尾写操作 | 当前 `runAgent` 全部 DB 写在流内 `await` 完成；流关闭后新增写操作用 `ctx.waitUntil()` |
+| 刷新后进度 / 客户端断连 | Supabase Realtime 兜底、任务表 `status='interrupted'` 落库为后续项 |
 
 **约束**：请求内 SSE 意味着整个 Agent 生命周期算**一次** Workers invocation，活跃 CPU 累加进同一 10ms 预算。V2 实测纯计算 `<1ms`，当前有余量；扩展 CPU 密集逻辑前必须用 `onSegment` 打点复测。
 

@@ -6,6 +6,18 @@ export interface SseSink {
   onClose(cb: () => void): void;
 }
 
+export const SSE_HEADERS: Record<string, string> = {
+  "Content-Type": "text/event-stream; charset=utf-8",
+  "Cache-Control": "no-cache, no-transform",
+  Connection: "keep-alive",
+  "X-Accel-Buffering": "no",
+};
+
+/** 传输无关的 SSE 帧序列化，请求内流式与订阅广播共用 */
+export function formatSseEvent(event: ServerEvent): string {
+  return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+}
+
 type Subscriber = { sink: SseSink };
 const subscribers = new Map<string, Set<Subscriber>>();
 
