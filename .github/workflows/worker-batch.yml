@@ -41,7 +41,9 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build worker
-        run: pnpm --filter @vbuddy/worker build
+      - name: Build shared and worker
+        run: |
+          pnpm --filter @vbuddy/shared build
+          pnpm --filter @vbuddy/worker build
       - name: Run one batch
         run: pnpm --filter @vbuddy/worker batch
