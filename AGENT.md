@@ -19,6 +19,8 @@
 - `docs/PROGRESS.md` — 决策总表、checkpoint 日志、当前进度、Git 提交纪律
 - `docs/adr/0001-cloudflare-deployment-architecture.md` — Cloudflare 线上部署运行时架构决策与三项验证门实测结果
 - `docs/DEPLOYMENT_DESIGN.md` — 云端部署落地规格（拓扑、API/SSE 契约、数据库连接与 Checkpointer、异步任务、配置与验证基线）
+- `docs/adr/0002-github-actions-batch-worker.md` — 无常驻容器时用 GitHub Actions 定时批处理替代 D2 的降级决策
+- `docs/DEPLOYMENT_DESIGN_GITHUB.md` — L2 定时批处理落地规格（batch 入口、workflow 契约、环境变量与操作步骤）
 
 ---
 

@@ -1,0 +1,47 @@
+name: Worker Batch (L2)
+
+# 无常驻容器时的免费伪常驻：定时在 GitHub Actions runner 上跑一轮预算受限的
+# generation_tasks 消费（复用 apps/worker/src/queue.ts 的 processOne()），排空即退出。
+# 注意：schedule 只对默认分支 main 生效；其他分支可用 workflow_dispatch 手动触发。
+# GitHub cron 高峰存在 5~15 分钟延迟，且私有仓库每月 2000 分钟免费额度，故设为每 10 分钟。
+on:
+  schedule:
+    - cron: "*/10 * * * *" # UTC，每 10 分钟一轮
+  workflow_dispatch:
+
+concurrency:
+  group: vbuddy-worker-batch
+  cancel-in-progress: false # 不中断在跑的租约，靠 SKIP LOCKED 防重复抢占
+
+jobs:
+  batch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      VBUDDY_RUNTIME: cloudflare # 跳过 worker/db.ts 读取本地 .env
+      STORAGE_BACKEND: supabase
+      PGSSL: "1"
+      PG_POOL_MAX: "5"
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      API_BASE: ${{ vars.VBUDDY_API_BASE || 'https://vbuddy.chenmf61.workers.dev/api' }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_STORAGE_BUCKET: ${{ vars.SUPABASE_STORAGE_BUCKET || 'vbuddy-assets' }}
+      WORKER_BATCH_MAX_MS: "180000"
+      WORKER_BATCH_MAX_TASKS: "50"
+      WORKER_POLL_MS: "500"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build worker
+        run: pnpm --filter @vbuddy/worker build
+      - name: Run one batch
+        run: pnpm --filter @vbuddy/worker batch

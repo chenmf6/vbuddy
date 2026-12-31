@@ -26,6 +26,7 @@
 | S7 可靠性验收 | 纳入必过（失败重试 / 幂等 / 崩溃恢复） |
 | 云端架构 ADR | `docs/adr/0001-cloudflare-deployment-architecture.md` Accepted：请求内 `nodejs` SSE + 每请求 Hyperdrive 连接 / PostgresSaver + 外置常驻 Worker 容器 |
 | 云端落地设计 | `docs/DEPLOYMENT_DESIGN.md` + `docs/ARCHITECTURE.md` §5：区分 C10 已落地与 ADR §7 待实施项 |
+| 无常驻容器降级（L2） | `dev-cloud-github` 分支：`docs/adr/0002-github-actions-batch-worker.md`(Proposed) + `docs/DEPLOYMENT_DESIGN_GITHUB.md`；`batch.ts` + `worker-batch.yml` 每 10 分钟消费 `generation_tasks`，复用 `processOne()`，免绑卡零成本 |
 
 ---
 
