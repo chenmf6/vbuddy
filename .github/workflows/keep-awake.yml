@@ -1,0 +1,24 @@
+name: Keep Supabase Awake
+
+# Supabase 免费档 7 天无数据库活动会休眠；每 5 天经 Hyperdrive 触发一次 SELECT 1 续活。
+# 可用 Repository variable VBUDDY_API_BASE 覆盖默认线上 API 基址。
+on:
+  schedule:
+    - cron: "0 3 */5 * *" # UTC，每 5 天一次
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      API_BASE: ${{ vars.VBUDDY_API_BASE || 'https://vbuddy.chenmf61.workers.dev/api' }}
+    steps:
+      - name: Ping /api/health via Hyperdrive
+        run: |
+          set -euo pipefail
+          url="${API_BASE%/}/health"
+          echo "Pinging $url"
+          body="$(curl -fsS --max-time 20 "$url")"
+          echo "Response: $body"
+          echo "$body" | grep -q '"db":"up"'

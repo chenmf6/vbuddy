@@ -154,5 +154,5 @@ V3 结果证伪了「必须切换 Hyperdrive driver adapter」的先前假设，
 1. [已落地 D1] 将 `runAgent` 从 `void` 改为请求内 SSE 逐段推送；[待实施] 三处 Runtime 分叉点（`schedule` / `publish` / `subscribe`）抽 `Runtime` 接口，本地与 Cloudflare 各一份实现
 2. [已落地 D3] `getCheckpointer()` 按请求注入 Hyperdrive `pg.Pool`，请求结束 `end()`
 3. [已落地 D2 代码与编排，线上待部署] 常驻 Node Worker 容器消费 `generation_tasks`，产物上传 Supabase Storage 并回调 `${API_BASE}/internal/task-event`（`API_BASE` 须带 `/api`）；跨 isolate 的任务终态以 `Workbench` 轮询 `/projects/:id/tasks` 兜底，Supabase Realtime 作为可选升级
-4. [待实施] 配置 Supabase 防休眠定时 ping
+4. [已落地] `.github/workflows/keep-awake.yml`：GitHub Actions 每 5 天调用 `${VBUDDY_API_BASE:-线上域名}/api/health`（经 Hyperdrive `SELECT 1` 激活 Supabase），并支持手动触发
 5. [待实施] 上线后按 V2 打点复测真实对话轮次的 CPU 峰值，确认 10ms 预算余量

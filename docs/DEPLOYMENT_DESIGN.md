@@ -15,7 +15,7 @@
 | Supabase Storage | public bucket `vbuddy-assets` | 关键帧 PNG/SVG、视频 MP4 产物；publishable key + `storage.objects` 策略 | 已就绪 |
 | 进度兜底 | 前端 `/projects/:id/tasks` 轮询（Supabase Realtime 为可选升级） | 跨 isolate 刷新任务终态，刷新页面后仍可看到在跑任务 | 已落地 |
 | 常驻 Node Worker 容器 | Fly.io / Railway 免费档 + `docker-compose.worker.yml` + `scripts/deploy-worker.sh` | 消费 `generation_tasks`，执行 ffmpeg 合成，上传产物并回调 `${API_BASE}/internal/task-event` | 配置就绪，线上待部署 |
-| GitHub Actions | 定时 ping | 每 5 天访问一次 API，避免 Supabase 免费档 7 天休眠 | 待配置 |
+| GitHub Actions | 定时 ping | `.github/workflows/keep-awake.yml` 每 5 天访问 `/api/health`，避免 Supabase 免费档 7 天休眠 | 已落地 |
 
 **环境变量切换形态**：`VBUDDY_RUNTIME=cloudflare` 跳过 `.env` 文件读取；`STORAGE_BACKEND`（`local` / `supabase`）、`DATABASE_URL`、`API_BASE` 控制运行时分叉，业务代码不复制。
 
@@ -126,6 +126,21 @@ bash scripts/deploy-worker.sh         # 校验 5432 / /api 前缀 / SUPABASE_* �
 ```
 
 `build:cf` 前置编译 `shared` / `server`；首次部署前需 `pnpm install`（须在用户终端执行，CLI 环境受文件系统代理限制）并在 `apps/web` 下用 `pnpm exec wrangler`（Node ≥22.19/24）。
+
+### 6.3 免费常驻宿主部署（2026-12 现行免费档）
+
+两平台均用 `apps/worker/Dockerfile`（build context 为仓库根，需 `pnpm-lock.yaml` + workspace 配置）。免费档政策以官网为准，此处为 2026-12-31 核验值。
+
+| 平台 | 免费档 | 常驻可行性 | 推荐度 |
+|---|---|---|---|
+| **Railway Free** | $0/月含 $5 用量额度，免信用卡；1 project / 3 services，每服务 1 vCPU / 0.5GB RAM | 容器空闲 5~10 分钟休眠，但**按出站流量判定**；Worker 每 500ms 轮询 Supabase 属持续出站 → 保活。0.5GB 常驻内存约 $5/月、CPU 多处于 sleep 几乎不计，紧贴额度 | ⭐ 首选（免卡） |
+| **Fly.io Free** | $0/月含 $5 用量额度，需绑卡；最多 3 Machines；shared-cpu-1x 256MB 常驻 ≈ $2.19/月 | `fly.worker.toml` 无 `http_service` 不会自动停机；须 `fly scale count 1` 避免默认多机超额度 | 备选（额度余量更大） |
+
+**Railway Free 步骤**：New Project → Empty → Add Service → Deploy from GitHub Repo（选 `chenmf6/vbuddy`、`dev-cloud` 分支）→ Settings → Build 设 Root Directory `.`、Dockerfile Path `apps/worker/Dockerfile` → Variables 填 `.env.cloud.example` 全部项（`API_BASE` 须带 `/api`）→ Deploy，日志出现 `[worker] started, polling tasks every 500ms` 即成功。
+
+**Fly.io Free 步骤**：安装 `flyctl` 并 `fly auth login` → `fly apps create vbuddy-worker` → `fly secrets set DATABASE_URL='...' API_BASE='https://vbuddy.<sub>.workers.dev/api' SUPABASE_URL='...' SUPABASE_PUBLISHABLE_KEY='...'` → `fly deploy -c fly.worker.toml` → `fly scale count 1`。
+
+**防休眠 ping**：`.github/workflows/keep-awake.yml` 定时触发仅对仓库默认分支生效；合入 `main` 前可在 Actions 页选 `dev-cloud` 分支手动运行（workflow_dispatch）。可用 Repository variable `VBUDDY_API_BASE` 覆盖默认线上域名。
 
 ---
 
