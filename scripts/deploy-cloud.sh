@@ -16,5 +16,5 @@ pnpm --filter @vbuddy/web deploy:cf
 
 echo ""
 echo "[deploy-cloud] Cloudflare 侧完成。接下来在常驻 Node 宿主启动 Worker + ffmpeg："
-echo "  cp .env.cloud.example .env   # 填入 Supabase Session Pooler / API_BASE / SUPABASE_*"
-echo "  docker compose -f docker-compose.worker.yml up -d --build"
+echo "  cp .env.cloud.example .env   # 填入 Supabase Session Pooler / API_BASE(带 /api) / SUPABASE_*"
+echo "  bash scripts/deploy-worker.sh"

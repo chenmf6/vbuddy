@@ -13,8 +13,8 @@
 | Hyperdrive binding（`HYPERDRIVE`） | Cloudflare → Supabase Session Pooler 5432 | 请求内提供 `connectionString`，底层维护源库连接池 | 已配置 |
 | Supabase PostgreSQL | Session Pooler 5432（禁 Transaction Pooler 6543） | 7 业务表 + 4 checkpoint 表 + `trace_spans`；已内置 RLS | 已就绪 |
 | Supabase Storage | public bucket `vbuddy-assets` | 关键帧 PNG/SVG、视频 MP4 产物；publishable key + `storage.objects` 策略 | 已就绪 |
-| Supabase Realtime | Postgres Changes | 任务表变更订阅，作为跨请求进度兜底 | 待接入 |
-| 常驻 Node Worker 容器 | Fly.io / Railway 免费档 + `docker-compose.worker.yml` | 消费 `generation_tasks`，执行 ffmpeg 合成，上传产物并回调 `/internal/task-event` | 配置就绪，线上待部署 |
+| 进度兜底 | 前端 `/projects/:id/tasks` 轮询（Supabase Realtime 为可选升级） | 跨 isolate 刷新任务终态，刷新页面后仍可看到在跑任务 | 已落地 |
+| 常驻 Node Worker 容器 | Fly.io / Railway 免费档 + `docker-compose.worker.yml` + `scripts/deploy-worker.sh` | 消费 `generation_tasks`，执行 ffmpeg 合成，上传产物并回调 `${API_BASE}/internal/task-event` | 配置就绪，线上待部署 |
 | GitHub Actions | 定时 ping | 每 5 天访问一次 API，避免 Supabase 免费档 7 天休眠 | 待配置 |
 
 **环境变量切换形态**：`VBUDDY_RUNTIME=cloudflare` 跳过 `.env` 文件读取；`STORAGE_BACKEND`（`local` / `supabase`）、`DATABASE_URL`、`API_BASE` 控制运行时分叉，业务代码不复制。
@@ -41,10 +41,10 @@
 |---|---|
 | chat 执行（G1） | `handlers.ts` `createChatStream()` 返回 `ReadableStream`，`runAgent` 在该请求内 `await`，emit 直推流、结束关流；不再 `void runAgent` |
 | 主对话广播（G2） | chat 的 `token` / `tool_call` / `canvas.patch` / `error` 不再走内存 `subscribers` Map，由请求内 SSE 直推前端 `fetch` 读取器；G1/G2 对主对话消解 |
-| 任务状态通道 | `/projects/:id/events`（内存 Map）保留，仅承载跨请求的 `task.status`（`/generate` 与 `/internal/task-event`）；Realtime 兜底待实施 |
+| 任务状态通道 | `/projects/:id/events`（内存 Map）在本地承载实时 `task.status`；云端跨 isolate 由 `Workbench` 轮询 `/projects/:id/tasks` 兜底（§4） |
 | 传输适配 | Next `route.ts` 与 Fastify `routes.ts` 共用 `handleApi()` 返回的 `stream` 字段，本地与云端行为一致 |
 | 收尾写操作 | 当前 `runAgent` 全部 DB 写在流内 `await` 完成；流关闭后新增写操作用 `ctx.waitUntil()` |
-| 刷新后进度 / 客户端断连 | Supabase Realtime 兜底、任务表 `status='interrupted'` 落库为后续项 |
+| 刷新后进度 / 客户端断连 | 轮询兜底已落地；任务表 `status='interrupted'` 落库为后续项 |
 
 **约束**：请求内 SSE 意味着整个 Agent 生命周期算**一次** Workers invocation，活跃 CPU 累加进同一 10ms 预算。V2 实测纯计算 `<1ms`，当前有余量；扩展 CPU 密集逻辑前必须用 `onSegment` 打点复测。
 
@@ -72,15 +72,18 @@
 
 ---
 
-## 4. 异步任务与产物回写（D2）
+## 4. 异步任务与产物回写（D2，已落地代码与编排）
 
 Workers 无子进程、无 `tmpdir()`，`apps/worker` 的 `execFile(ffmpegBin)` 无法在其中运行。
 
 1. `POST /api/generate` 在事务内建 `generation_tasks` 行（`idempotency_key` 防重），返回 `202 + taskId`
-2. 常驻 Node Worker 容器（`.env.cloud.example` + `docker-compose.worker.yml`）用 `FOR UPDATE SKIP LOCKED` 抢占 `pending` 任务，**复用现有 `processOne()` 函数体**，仅替换触发方式
-3. 产物落临时文件后上传 Supabase Storage `vbuddy-assets`，经 `API_BASE` 回调 `/internal/task-event` 触发进度广播
-4. 可靠性沿用本地实现：心跳租约、超时回收 `running`、指数退避、幂等键、死信
-5. **观察期（1 周）**：评估外部媒体生成 API 替换 ffmpeg；若可行，D2 收敛为「纯 Cloudflare + 外部 API」，消除第二套部署
+2. 常驻 Node Worker 容器（`docker-compose.worker.yml` + `.env.cloud.example` + `scripts/deploy-worker.sh`）用 `FOR UPDATE SKIP LOCKED` 抢占 `pending` 任务，**复用现有 `processOne()` 函数体**，仅替换触发方式；`VBUDDY_RUNTIME=cloudflare` 跳过本地 `.env` 读取
+3. 产物落临时文件后上传 Supabase Storage `vbuddy-assets`（publishable key + RLS），`notifyServer()` 向 `${API_BASE}/internal/task-event` 回调。**关键配置**：云端 `API_BASE` 必须带 `/api` 后缀（Next Route Handlers 挂在 `/api/*`），`deploy-worker.sh` 启动前强制校验；回调非 2xx 打警告
+4. **跨 isolate 进度闭环**：`/internal/task-event` 在 Cloudflare 上会命中随机 isolate，无法送达另一 isolate 的 `/events` 长连接。前端 `Workbench.tsx` 在存在 `pending`/`running` 任务时每 1.5s 轮询 `/projects/:id/tasks`，任务进入终态时 `reload()` 刷新画布与资产（本地 Fastify 单进程 SSE 仍即时生效）。Supabase Realtime 作为 ADR 预留的可选升级，当前不引入额外依赖
+5. 可靠性沿用本地实现：心跳租约、超时回收 `running`、指数退避、幂等键、死信
+6. **观察期（1 周）**：评估外部媒体生成 API 替换 ffmpeg；若可行，D2 收敛为「纯 Cloudflare + 外部 API」，消除第二套部署
+
+**契约冒烟基线**（mock Supabase Storage + mock 回调端点，`STORAGE_BACKEND=supabase`）：上传路径 `/storage/v1/object/vbuddy-assets/:projectId/:taskId.svg`、`Bearer + apikey` publishable key、`x-upsert: true`、public URI 回写 `assets.uri`、回调 `/api/internal/task-event` 带 `status=succeeded`，6/6 通过。
 
 Cloudflare 侧暂不引入 Workflows / Queues；如后续启用 Queues，按免费档 24h 保留期 + 重试余量规划（安全容量约 1,500–2,000 条/天）。
 
@@ -94,7 +97,7 @@ Cloudflare 侧暂不引入 Workflows / Queues；如后续启用 Queues，按免�
 |---|---|---|
 | `schedule`（任务触发） | 轮询 `generation_tasks` | 建 task 返回 202，交常驻容器 |
 | `publish`（事件广播） | `subscribers` Map + Fastify SSE | 请求内 SSE 直推 + `waitUntil` 收尾 |
-| `subscribe`（进度订阅） | SSE `/events` | 请求内 SSE + Supabase Realtime 兜底 |
+| `subscribe`（进度订阅） | SSE `/events` | 请求内 SSE（chat）+ 任务表轮询（`/tasks`） |
 
 ---
 
@@ -118,8 +121,8 @@ Cloudflare 侧暂不引入 Workflows / Queues；如后续启用 Queues，按免�
 bash scripts/deploy-cloud.sh          # 内部执行 pnpm --filter @vbuddy/web deploy:cf
 
 # 常驻 Worker 宿主（另起，Node 容器 + ffmpeg）
-cp .env.cloud.example .env            # 填 Supabase Session Pooler / API_BASE / SUPABASE_*
-docker compose -f docker-compose.worker.yml up -d --build
+cp .env.cloud.example .env            # 填 Supabase Session Pooler / API_BASE(带 /api) / SUPABASE_*
+bash scripts/deploy-worker.sh         # 校验 5432 / /api 前缀 / SUPABASE_* 后 compose up
 ```
 
 `build:cf` 前置编译 `shared` / `server`；首次部署前需 `pnpm install`（须在用户终端执行，CLI 环境受文件系统代理限制）并在 `apps/web` 下用 `pnpm exec wrangler`（Node ≥22.19/24）。

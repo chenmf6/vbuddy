@@ -7,7 +7,7 @@ import {
   type EdgeChange,
 } from "@xyflow/react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ServerEvent, TaskType } from "@vbuddy/shared";
 import {
   API_BASE,
@@ -54,6 +54,22 @@ export default function Workbench({ projectId }: { projectId: string }) {
     []
   );
 
+  const taskStatusRef = useRef<Map<string, TaskRecord["status"]>>(new Map());
+
+  /** 更新任务列表；返回是否有任务新进入终态（需刷新画布与资产） */
+  const syncTasks = useCallback((next: TaskRecord[]) => {
+    let newlyTerminal = false;
+    for (const t of next) {
+      const prev = taskStatusRef.current.get(t.id);
+      if (prev && prev !== t.status && (t.status === "succeeded" || t.status === "failed")) {
+        newlyTerminal = true;
+      }
+      taskStatusRef.current.set(t.id, t.status);
+    }
+    setTasks(next);
+    return newlyTerminal;
+  }, []);
+
   const reload = useCallback(async () => {
     const detail = await api<ProjectDetail>(`/projects/${projectId}`);
     setProject(detail.project);
@@ -70,9 +86,9 @@ export default function Workbench({ projectId }: { projectId: string }) {
       api<TraceSpanRecord[]>(`/projects/${projectId}/traces`),
     ]);
     setMessages(msgs);
-    setTasks(taskRes.tasks);
+    syncTasks(taskRes.tasks);
     setTraces(traceRes);
-  }, [projectId, mergeNodes]);
+  }, [projectId, mergeNodes, syncTasks]);
 
   const handleServerEvent = useCallback(
     (ev: ServerEvent) => {
@@ -91,7 +107,7 @@ export default function Workbench({ projectId }: { projectId: string }) {
             void reload().catch(console.error);
           } else {
             api<{ tasks: TaskRecord[] }>(`/projects/${projectId}/tasks`)
-              .then((r) => setTasks(r.tasks))
+              .then((r) => syncTasks(r.tasks))
               .catch(console.error);
           }
           break;
@@ -103,8 +119,25 @@ export default function Workbench({ projectId }: { projectId: string }) {
           break;
       }
     },
-    [projectId, reload, mergeNodes]
+    [projectId, reload, mergeNodes, syncTasks]
   );
+
+  // 云端常驻容器回调 /internal/task-event 命中随机 isolate，无法送达另一 isolate 的 /events 长连接；
+  // 有活动任务时轮询 tasks 兜底，终态变化时 reload 画布与资产（本地 SSE 仍即时生效）
+  const hasActiveTasks = tasks.some(
+    (t) => t.status === "pending" || t.status === "running"
+  );
+  useEffect(() => {
+    if (!hasActiveTasks) return;
+    const timer = setInterval(() => {
+      api<{ tasks: TaskRecord[] }>(`/projects/${projectId}/tasks`)
+        .then((r) => {
+          if (syncTasks(r.tasks)) void reload().catch(console.error);
+        })
+        .catch(console.error);
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [hasActiveTasks, projectId, reload, syncTasks]);
 
   useEffect(() => {
     reload().catch((e) => setError(String(e)));
@@ -191,7 +224,7 @@ export default function Workbench({ projectId }: { projectId: string }) {
         body: JSON.stringify({ nodeId, type }),
       });
       const r = await api<{ tasks: TaskRecord[] }>(`/projects/${projectId}/tasks`);
-      setTasks(r.tasks);
+      syncTasks(r.tasks);
     } catch (e) {
       setError(String(e));
     }

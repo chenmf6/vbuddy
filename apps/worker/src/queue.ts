@@ -259,11 +259,15 @@ export async function failTask(task: WorkerTask, error: unknown): Promise<Notify
 
 export async function notifyServer(payload: NotifyPayload): Promise<void> {
   try {
-    await fetch(`${API_BASE}/internal/task-event`, {
+    const url = `${API_BASE.replace(/\/$/, "")}/internal/task-event`;
+    const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (!res.ok) {
+      console.warn(`[worker] notify server HTTP ${res.status}: ${url}`);
+    }
   } catch (err) {
     console.warn("[worker] notify server failed:", err instanceof Error ? err.message : String(err));
   }

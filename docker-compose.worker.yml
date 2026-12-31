@@ -1,5 +1,5 @@
 # 常驻 Node 宿主（Oracle 免费 ARM / 本机 / Fly）运行 Worker + ffmpeg
-# 用法：复制 .env.cloud 为 .env 后执行 docker compose -f docker-compose.worker.yml up -d --build
+# 用法：cp .env.cloud.example .env 填好后执行 bash scripts/deploy-worker.sh
 services:
   worker:
     build:
@@ -7,7 +7,9 @@ services:
       dockerfile: apps/worker/Dockerfile
     environment:
       DATABASE_URL: ${DATABASE_URL:?set Supabase Session Pooler URL}
-      API_BASE: ${API_BASE:?set Cloudflare Worker URL}
+      # 必须带 /api：Cloudflare 侧 Next Route Handlers 挂载在 /api/*，回调为 ${API_BASE}/internal/task-event
+      API_BASE: ${API_BASE:?set Cloudflare Workers API base ending with /api}
+      VBUDDY_RUNTIME: cloudflare
       STORAGE_BACKEND: supabase
       SUPABASE_URL: ${SUPABASE_URL:?set Supabase project URL}
       SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?set Supabase publishable key}
@@ -15,4 +17,15 @@ services:
       PGSSL: "1"
       PG_POOL_MAX: "5"
       WORKER_POLL_MS: "500"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch(process.env.API_BASE + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
